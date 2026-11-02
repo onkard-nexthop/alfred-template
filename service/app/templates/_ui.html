@@ -1,0 +1,110 @@
+{# Shared macros. One definition of every repeated piece. #}
+
+{% macro icon(name, cls='') -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro due(d, today, prefix=False) -%}
+{% set info = due_info(d, today) %}{% if info -%}
+<span class="due due-{{ info.cls }}" title="{{ info.title }}">{% if prefix %}{{ icon('calendar') }}{% endif %}{{ info.label }}</span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro pdot(slug) -%}<span class="pdot pc-{{ pcolor(slug) }}"></span>{%- endmacro %}
+
+{% macro proj_chip(slug, names) -%}
+{% if slug %}<a class="chip chip-proj pc-{{ pcolor(slug) }}" href="/projects/{{ slug }}" title="Project">{{ pdot(slug) }}{{ names.get(slug, slug) }}</a>{% endif %}
+{%- endmacro %}
+
+{% macro avatar(name, size='') -%}
+<span class="avatar {{ size }}" style="--h: {{ avatar_hue(name) }}" aria-hidden="true">{{ initials(name) }}</span>
+{%- endmacro %}
+
+{% macro when(ts) -%}
+<time datetime="{{ ts }}" title="{{ exact_time(ts) }}">{{ rel_time(ts) }}</time>
+{%- endmacro %}
+
+{% macro refs(task, limit=2) -%}
+{% set rs = task.refs %}{% if rs %}
+<span class="refs">
+  {% for r in rs[:limit] %}
+    {% if r.url %}<a class="ref" href="{{ r.url }}" {% if r.ref %}data-ref="{{ r.ref }}"{% endif %} title="{{ r.label }}">{{ icon('pr' if r.kind == 'pr' else 'ticket') }}{{ r.label }}</a>
+    {% else %}<span class="ref">{{ r.label }}</span>{% endif %}
+  {% endfor %}
+  {% if rs|length > limit %}<span class="ref-more" title="{{ rs[limit:]|map(attribute='label')|join(', ') }}">+{{ rs|length - limit }}</span>{% endif %}
+</span>
+{% endif %}
+{%- endmacro %}
+
+{# One task row. Title first; everything else only when it carries
+   information. Everything the page script needs is a data attribute, so
+   filters, keyboard actions and optimistic edits work on any list. Each
+   field's current value is its `base`, sent with an edit for the applier's
+   per-field conflict check. Actions show on hover and focus. #}
+{% macro row(t, today, names, show_project=True, show_rank=True, sortable=False, in_focus=False, show_due=True) -%}
+{% set focus_on = t.focus_today == today %}
+<li class="row{% if t.is_overdue(today) %} is-overdue{% endif %}{% if t.pending %} is-pending{% endif %}"
+    data-id="{{ t.id }}" data-title="{{ t.title }}" data-project="{{ t.project }}"
+    data-status="{{ t.status }}" data-deadline="{{ t.deadline or '' }}"
+    data-focus="{{ t.focus_today or '' }}" data-priority="{{ t.priority or '' }}"
+    data-refs="{{ t.refs|map(attribute='label')|join(' ') }}"
+    data-depri="{{ '1' if t.meta.get('deprioritized') else '0' }}">
+  {% if sortable %}<span class="grip" title="Drag to reorder">{{ icon('grip', 'icon-sm') }}</span>{% endif %}
+  <button class="check" type="button" data-act="done" aria-label="Mark done" title="Mark done  (d)">{{ icon('check') }}</button>
+  {% if show_rank and t.priority %}<span class="rank" title="Priority {{ t.priority }}">{{ t.priority }}</span>
+  {%- elif in_focus %}<span class="rank" aria-hidden="true"></span>{% endif %}
+  <a class="row-title" href="/tasks/{{ t.id }}" data-open title="{{ t.title }}">{{ t.title }}</a>
+  <span class="row-meta">
+    {% if t.pending %}<span class="pending-dot" title="An edit is waiting to be written"></span>{% endif %}
+    {{ refs(t, 1) }}
+    {% if show_project and t.project %}<span class="row-proj pc-{{ pcolor(t.project) }}" title="Project">{{ pdot(t.project) }}{{ names.get(t.project, t.project) }}</span>{% endif %}
+    {% if t.error %}<span class="chip chip-bad" title="{{ t.error }}">frontmatter</span>{% endif %}
+    {% if not in_focus %}
+    <button class="icon-btn row-act focus-btn" type="button" data-act="focus" aria-pressed="{{ 'true' if focus_on else 'false' }}"
+            title="{{ 'Remove from today' if focus_on else 'Make progress today' }}  (f)">{{ icon('target', 'icon-sm') }}</button>
+    {% endif %}
+    {% if show_due %}<span class="due-slot">{{ due(t.deadline, today) }}</span>{% endif %}
+  </span>
+</li>
+{%- endmacro %}
+
+{% macro kcard(t, today, names, show_project=False) -%}
+<div class="kcard{% if t.meta.get('deprioritized') %} depri{% endif %}{% if t.pending %} is-pending{% endif %}" tabindex="-1"
+     data-id="{{ t.id }}" data-title="{{ t.title }}" data-project="{{ t.project }}" data-status="{{ t.status }}"
+     data-deadline="{{ t.deadline or '' }}" data-focus="{{ t.focus_today or '' }}"
+     data-priority="{{ t.priority or '' }}" data-refs="{{ t.refs|map(attribute='label')|join(' ') }}" data-open>
+  <div class="kcard-title">{{ t.title }}</div>
+  <div class="kcard-meta">
+    {% if t.priority %}<span class="rank">{{ t.priority }}</span>{% endif %}
+    {% if show_project %}{{ proj_chip(t.project, names) }}{% endif %}
+    {% if t.focus_today == today %}<span class="focus-on" title="Flagged for today">{{ icon('target', 'icon-sm') }}</span>{% endif %}
+    {{ refs(t, 1) }}
+    {% if t.pending %}<span class="pending-dot"></span>{% endif %}
+    <span class="grow"></span>
+    {{ due(t.deadline, today) }}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro empty(ico, title, body='', action='') -%}
+<div class="empty">
+  <span class="em-ico">{{ icon(ico) }}</span>
+  <b>{{ title }}</b>
+  {% if body %}<p>{{ body|safe }}</p>{% endif %}
+  {{ action|safe }}
+</div>
+{%- endmacro %}
+
+{# A chat-style composer. Plain Enter is a newline, since Log entries are often
+   several sentences. Cmd/Ctrl+Enter sends. The page script posts the form. #}
+{% macro composer(action, kind, placeholder, label, hint='', maxlength=8000, result=True, target='') -%}
+<form class="compose" action="{{ action }}" method="post" data-compose="{{ kind }}" {% if target %}data-target="{{ target }}"{% endif %}>
+  <div class="composer">
+    <label class="sr-only" for="c-{{ kind }}">{{ label }}</label>
+    <textarea id="c-{{ kind }}" name="text" rows="1" required maxlength="{{ maxlength }}" placeholder="{{ placeholder }}"></textarea>
+    <button class="send" type="submit" aria-label="{{ label }}" title="{{ label }}  (⌘↵)">{{ icon('send') }}</button>
+  </div>
+  <div class="composer-foot"><kbd>⌘</kbd><kbd>↵</kbd> {{ hint|safe }}</div>
+  {% if result %}<div class="composer-result" aria-live="polite"></div>{% endif %}
+</form>
+{%- endmacro %}

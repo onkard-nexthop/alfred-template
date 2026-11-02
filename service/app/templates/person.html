@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ person.name }}{% endblock %}
+{% block page_id %}person{% endblock %}
+{% block crumbs %}<a href="/people">People</a><span class="sep">/</span><span class="here">{{ person.name }}</span>{% endblock %}
+{% block body %}
+{% set names = project_names %}
+<div class="profile">
+  {{ ui.avatar(person.name, 'lg') }}
+  <div>
+    <h1>{{ person.name }}</h1>
+    {# Rendered piece by piece. Building strings and joining them with |safe let
+       autoescape turn the literal <code> into visible text. #}
+    {% set parts = [] %}
+    {% if person.role %}{% set _ = parts.append(('text', person.role)) %}{% endif %}
+    {% if person.org %}{% set _ = parts.append(('text', person.org)) %}{% endif %}
+    {% if person.slack_id %}{% set _ = parts.append(('slack', person.slack_id)) %}{% endif %}
+    {% if person.meta.created %}{% set _ = parts.append(('text', 'Noted since ' ~ nice_date(person.meta.created))) %}{% endif %}
+    <div class="meta">
+      {%- for kind, value in parts -%}
+        {%- if not loop.first %} · {% endif -%}
+        {%- if kind == 'slack' -%}Slack <code>{{ value }}</code>{%- else -%}{{ value }}{%- endif -%}
+      {%- endfor -%}
+    </div>
+  </div>
+</div>
+{% if person.error %}<div class="callout callout-bad">{{ ui.icon('alert') }}<p>The frontmatter did not parse: {{ person.error }}</p></div>{% endif %}
+<div class="two-col">
+  <div>
+    <article class="prose">{{ person.html|safe }}</article>
+  </div>
+  <aside>
+    <section class="section">
+      <div class="sec-h side-sec"><h2>Add a note</h2></div>
+      {{ ui.composer("/people/" ~ person.slug ~ "/note", "person", "What changed, with the date context", "Add a note", "to add") }}
+    </section>
+    <section class="section">
+      {% if tasks %}
+      <div class="sec-h side-sec"><h2>Tasks that name them</h2><span class="count">{{ tasks|length }}</span></div>
+      <ul class="list" data-list>{% for t in tasks %}{{ ui.row(t, today, names, show_project=False) }}{% endfor %}</ul>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

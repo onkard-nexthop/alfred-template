@@ -1,0 +1,6 @@
+{# Hover card for one reference. PR and Jira refs come from the cache the
+   loop's sweep writes, so they can be up to a day old. #}
+<div class="pv-head"><span class="pv-kind">{{ p.kind }}</span><span>{{ ref if p.kind != 'task' else (p.project or '') }}</span></div>
+<div class="pv-title">{{ p.title or '—' }}</div>
+{% if p.meta %}<div class="pv-meta">{{ p.meta }}</div>{% endif %}
+{% if p.kind != 'task' %}<div class="pv-note">As of the last check</div>{% endif %}

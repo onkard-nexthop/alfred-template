@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block page_id %}home{% endblock %}
+{% block crumbs %}<span class="here">Alfred</span>{% endblock %}
+{% block body %}
+{% set names = project_names %}
+{% set review_items = proposals|length + failed|length %}
+
+<header class="home-head">
+  <h1>{{ today.strftime('%A, %B ') ~ today.day }}</h1>
+</header>
+
+<div class="home-grid">
+  <div class="col-today">
+    <h2 class="col-h">Today</h2>
+    {% if board.overdue %}
+    <div class="overdue-note" role="status">
+      {{ ui.icon('alert', 'icon-sm') }}
+      {% set n = board.overdue|length %}
+      <p>{% if n == 1 %}{% set t = board.overdue[0] %}{% set days = (today - t.deadline).days %}<a href="/tasks/{{ t.id }}" data-open-id="{{ t.id }}">{{ t.title }}</a> is {{ 'a day' if days == 1 else days ~ ' days' }} overdue and now at the top. Pick it up, or move the date.
+        {%- else %}{{ n }} tasks are overdue and now at the top:
+        {% for t in board.overdue %}<a href="/tasks/{{ t.id }}" data-open-id="{{ t.id }}">{{ t.title.rstrip(".") }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %} Pick them up, or move the dates.{% endif %}</p>
+    </div>
+    {% endif %}
+
+    <section class="section focus-sec" id="focus" aria-labelledby="focus-h">
+      <div class="sec-h"><h3 id="focus-h">Make progress today</h3>{% if board.focus %}<span class="count">{{ board.focus|length }}</span>{% endif %}</div>
+      {% if board.focus %}
+      <ul class="list sortable" data-scope="focus" data-list>
+        {% for t in board.focus %}{{ ui.row(t, today, names, sortable=True, in_focus=True) }}{% endfor %}
+      </ul>
+      {% else %}
+      <p class="quiet-empty">Nothing yet. Press <kbd>F</kbd> on a task to work on it today.</p>
+      {% endif %}
+    </section>
+
+    {% if ranked %}
+    <section class="section" aria-labelledby="next-h">
+      <div class="sec-h"><h3 id="next-h">Up next</h3>
+        {% if ranked|length > 5 %}<span class="sec-actions"><a class="more" href="/board">All {{ ranked|length }} ranked</a></span>{% endif %}</div>
+      <ul class="list sortable" data-scope="ranked" data-list>
+        {% for t in ranked[:5] %}{{ ui.row(t, today, names, sortable=ranked|length <= 5) }}{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <details class="activity" id="activity" data-since hidden>
+      <summary><span data-activity-label>Activity</span>{{ ui.icon('chev-r', 'icon-xs chev') }}</summary>
+      <div class="activity-body"></div>
+    </details>
+  </div>
+
+  <div class="col-upcoming">
+    <h2 class="col-h">Upcoming</h2>
+    {% if upcoming.days %}
+    {% for day in upcoming.days %}
+    {% set gap = (day.date - today).days %}
+    <section class="section day-group" data-section aria-label="{{ nice_date(day.date) }}">
+      <div class="sec-h"><h3 title="{{ nice_date(day.date) }}">{{ 'Tomorrow' if gap == 1 else day.date.strftime('%a ') ~ day.date.day }}</h3>
+        {% if gap > 1 %}<span class="count">{{ 'in ' ~ gap ~ ' days' }}</span>{% endif %}</div>
+      <ul class="list" data-list>
+        {% for t in day.tasks %}{{ ui.row(t, today, names, show_due=False) }}{% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+    {% else %}
+    <p class="quiet-empty">Nothing due in the next {{ upcoming.horizon }} days.</p>
+    {% endif %}
+    {% if upcoming.later %}
+    <p class="quiet-empty"><a href="/board?view=timeline">{{ upcoming.later }} more due later</a></p>
+    {% endif %}
+
+    {% if review_items %}
+    <section class="section waiting" aria-labelledby="rv-h">
+      <div class="sec-h"><h3 id="rv-h">Waiting on you</h3><span class="count">{{ review_items }}</span>
+        <span class="sec-actions"><a class="more" href="/review">Review</a></span></div>
+      <div class="mini-review">
+        {% for item in proposals[:3] %}
+        <div class="mini-card">
+          <div class="what">{% if item._title %}<b>{{ item._title }}</b> · {% endif %}{{ item._desc }}</div>
+          <form class="acts" data-form="/review/{{ item.intent_id }}/accept" data-out=".mini-card">
+            <button class="btn btn-sm" type="submit" formaction="/review/{{ item.intent_id }}/accept">Accept</button>
+            <button class="btn btn-sm btn-ghost" type="submit" formaction="/review/{{ item.intent_id }}/reject">Reject</button>
+          </form>
+        </div>
+        {% endfor %}
+        {% for item in failed[:2] %}
+        <a class="mini-card" href="/review"><div class="what"><span class="err">Not applied</span> · {% if item._title %}<b>{{ item._title }}</b> · {% endif %}{{ item._desc }}</div></a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ {'reading': 'Reading', 'reviews': 'Reviews'}.get(view, 'Board') }}{% endblock %}
+{% block page_id %}board{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block crumbs %}{% if view == 'reading' or view == 'reviews' %}<a href="/board">Board</a><span class="sep">/</span><span class="here">{{ 'Reading' if view == 'reading' else 'Reviews' }}</span>{% else %}<span class="here">Board</span>{% endif %}{% endblock %}
+{% block body %}
+{% set names = project_names %}
+<h1 class="sr-only">{{ {'reading': 'Reading list', 'reviews': 'Review list'}.get(view, 'Board') }}</h1>
+
+<div class="toolbar" data-filters>
+  <label class="filter-input">{{ ui.icon('search', 'icon-sm') }}<span class="sr-only">Filter tasks</span>
+    <input class="input" type="search" placeholder="Search tasks" data-filter="q" autocomplete="off"></label>
+  {% if view != 'reading' %}
+  <div class="add-wrap">
+    <button class="btn btn-ghost btn-sm filter-btn" type="button" data-menu="filter-menu" aria-haspopup="true" aria-expanded="false">{{ ui.icon('filter', 'icon-xs') }} Filter</button>
+    <div class="menu filter-menu" id="filter-menu" hidden style="left:0;right:auto">
+      <button type="button" data-filter="due" data-value="overdue" aria-pressed="false"><span>Overdue</span>{{ ui.icon('check', 'icon-xs tick') }}</button>
+      <button type="button" data-filter="due" data-value="week" aria-pressed="false"><span>Due this week</span>{{ ui.icon('check', 'icon-xs tick') }}</button>
+      <button type="button" data-filter="refs" aria-pressed="false"><span>Has a PR or ticket</span>{{ ui.icon('check', 'icon-xs tick') }}</button>
+      <label class="menu-select"><span>Project</span>
+        <select class="select" data-filter="project" aria-label="Project">
+          <option value="">Any</option>
+          {% for slug, name in names.items() %}<option value="{{ slug }}">{{ name }}</option>{% endfor %}
+        </select></label>
+    </div>
+  </div>
+  {% endif %}
+  <span class="active-filters" data-active-filters></span>
+  <span class="count-note" data-count hidden></span>
+  <span class="grow"></span>
+  <nav class="seg" aria-label="View">
+    <a href="/board" class="{{ 'on' if view == 'list' }}" {% if view == 'list' %}aria-current="page"{% endif %}>List</a>
+    <a href="/board?view=projects" class="{{ 'on' if view == 'projects' }}" {% if view == 'projects' %}aria-current="page"{% endif %}>Projects</a>
+    <a href="/board?view=timeline" class="{{ 'on' if view == 'timeline' }}" {% if view == 'timeline' %}aria-current="page"{% endif %}>Timeline</a>
+    <a href="/board?view=reading" class="{{ 'on' if view == 'reading' }}" {% if view == 'reading' %}aria-current="page"{% endif %}>Reading</a>
+    <a href="/board?view=reviews" class="{{ 'on' if view == 'reviews' }}" {% if view == 'reviews' %}aria-current="page"{% endif %}>Reviews</a>
+  </nav>
+</div>
+
+{% if view == 'reviews' %}
+  {% if not reviews.total %}
+  {{ ui.empty('board', 'No reviews waiting', 'PRs and docs that wait on your review show up here.') }}
+  {% else %}
+  {% if reviews.rest %}
+  <section class="section" data-section>
+    <div class="sec-h"><h2>To review</h2><span class="count">{{ reviews.rest|length }}</span></div>
+    <ul class="list" data-list>{% for t in reviews.rest %}{{ ui.row(t, today, names) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% endif %}
+
+{% elif view == 'reading' %}
+  {% if not reading.total %}
+  {{ ui.empty('book', 'Nothing to read', 'Add one with <kbd>N</kbd> and <code>+read</code>.') }}
+  {% else %}
+  {% if reading.review %}
+  <section class="section" data-section>
+    <div class="sec-h"><h2>Review list</h2><span class="count">{{ reading.review|length }}</span></div>
+    <ul class="list" data-list>{% for t in reading.review %}{{ ui.row(t, today, names) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
+  <section class="section" data-section>
+    <div class="sec-h"><h2>{{ 'Everything else' if reading.review else 'To read' }}</h2><span class="count">{{ reading.rest|length }}</span></div>
+    <ul class="list" data-list>{% for t in reading.rest %}{{ ui.row(t, today, names) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+{% elif not all_count %}
+{{ ui.empty('board', 'No active tasks', 'Press <kbd>N</kbd> to add one.') }}
+
+{% elif view == 'projects' %}
+<div class="kanban" data-list>
+  {% for name, slug, items in columns %}
+  <div class="kcol pc-{{ pcolor(slug) }}" data-section>
+    <div class="kcol-h"><span class="pdot"></span><a href="/projects/{{ slug }}">{{ name }}</a><span class="count">{{ items|length }}</span></div>
+    <div class="kcol-body">
+      {% for t in items %}{{ ui.kcard(t, today, names) }}{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% elif view == 'timeline' %}
+<div class="tl-buckets">
+  {% for key, label, items in timeline %}
+  <section class="section bucket-{{ key }}" data-section>
+    <div class="sec-h"><h2>{{ label }}</h2><span class="count">{{ items|length }}</span></div>
+    <ul class="list" data-list>{% for t in items %}{{ ui.row(t, today, names) }}{% endfor %}</ul>
+  </section>
+  {% endfor %}
+</div>
+
+{% else %}
+<div class="board-cols">
+  {% if board.focus %}
+  <section class="section focus-sec" data-section aria-labelledby="b-focus">
+    <div class="sec-h"><h2 id="b-focus">Make progress today</h2><span class="count">{{ board.focus|length }}</span></div>
+    <ul class="list sortable" data-scope="focus" data-list>
+      {% for t in board.focus %}{{ ui.row(t, today, names, sortable=True, in_focus=True) }}{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if board.ranked %}
+  <section class="section" data-section aria-labelledby="b-ranked">
+    <div class="sec-h"><h2 id="b-ranked">Ranked</h2><span class="count">{{ board.ranked|length }}</span></div>
+    <ul class="list sortable" data-scope="ranked" data-list>
+      {% for t in board.ranked %}{{ ui.row(t, today, names, sortable=True) }}{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {# Project sections drag as a whole, and so do the tasks inside each one.
+     Inside a project the order is `project_order`, a soft position that
+     never promotes a task into the ranked list. #}
+  <div class="proj-sections" data-sortable-projects>
+  {% for name, slug, items in board.groups %}
+  <section class="section pc-{{ pcolor(slug) }}" data-section data-slug="{{ slug }}" id="p-{{ slug }}">
+    <div class="group-h">
+      <span class="grip grip-sec" title="Drag to reorder projects">{{ ui.icon('grip', 'icon-sm') }}</span>
+      <button class="collapse-btn" type="button" data-act="collapse" aria-expanded="true" title="Collapse or expand">
+        <span class="pdot"></span><span class="gname">{{ name }}</span><span class="count">{{ items|length }}</span>{{ ui.icon('chev-d', 'icon-xs chev') }}
+      </button>
+      <a class="group-link" href="/projects/{{ slug }}" title="Open {{ name }}" aria-label="Open {{ name }}">{{ ui.icon('arrow-r', 'icon-xs') }}</a>
+    </div>
+    <ul class="list sortable" data-scope="project:{{ slug }}" data-list>
+      {% for t in items %}{{ ui.row(t, today, names, show_project=False, sortable=True) }}{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  </div>
+
+  {% if board.deprioritized %}
+  <section class="section depri-sec" data-section aria-labelledby="b-depri">
+    <div class="sec-h"><h2 id="b-depri">Deprioritized</h2><span class="count">{{ board.deprioritized|length }}</span></div>
+    <ul class="list" data-list>
+      {% for t in board.deprioritized %}{{ ui.row(t, today, names) }}{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+
+<div data-no-match hidden>{{ ui.empty('filter', 'No task matches', '', '<button class="btn" type="button" data-act="clear-filters">Clear filters</button>') }}</div>
+{% endblock %}

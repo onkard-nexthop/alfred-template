@@ -1,0 +1,23 @@
+{% import "_ui.html" as ui %}
+{# One prompt and what came of it. While it waits, the page script watches
+   /api/asks/<id> and redraws the list when the reply lands. #}
+{% set r = a.result or {} %}
+<li class="ask-item{% if a.state != 'done' %} waiting{% endif %}" id="ask-{{ a.ask_id }}" data-ask="{{ a.ask_id }}">
+  <p class="ask-q">{{ a.text }}</p>
+  {% if a.state != 'done' %}
+    {% if runner and runner.loop and runner.loop.state == 'offline' %}
+    <p class="ask-wait">{{ ui.icon('pause', 'icon-sm') }} Alfred is offline. This waits until the session runs.</p>
+    {% else %}
+    <p class="ask-wait"><span class="spinner"></span> Alfred is reading this…</p>
+    {% endif %}
+  {% else %}
+    {% if r.reply %}<p class="ask-reply">{{ ui.icon('sparkle', 'icon-sm') }}<span>{{ r.reply }}</span></p>{% endif %}
+    <p class="ask-meta">
+      {% if r.applied %}<span class="chip chip-ok">{{ r.applied }} applied</span>{% endif %}
+      {% if r.held %}<a class="chip chip-warn" href="/review">{{ r.held }} on Review</a>{% endif %}
+      {% if not r.applied and not r.held and r.ok %}<span class="chip">No changes</span>{% endif %}
+      <span class="muted small">{{ ui.when(a.finished or a.ts) }}</span>
+    </p>
+    {% if r.error %}<p class="err">{{ r.error }}</p>{% endif %}
+  {% endif %}
+</li>

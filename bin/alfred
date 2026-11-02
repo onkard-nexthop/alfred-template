@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# One entry point for host-side service commands, so permissions and docs name one command.
+#
+#   bin/alfred service status|start|stop|restart [web|applier]|rebuild|logs|url   web container + apply-loop
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ "${1:-}" = service ] && { shift; exec "$ROOT/bin/alfred_service.sh" "$@"; }
+sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'
+[ "${1:-help}" = help ]

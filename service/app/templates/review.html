@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Review{% endblock %}
+{% block page_id %}review{% endblock %}
+{% block crumbs %}<span class="here">Review</span>{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Review</h1></div>
+{% if not proposals and not failed %}
+{{ ui.empty('inbox', 'Nothing waiting on you', 'When Alfred is unsure of an edit, or an edit cannot apply, it waits here.') }}
+{% endif %}
+
+{% if proposals %}
+<section class="section">
+  <div class="sec-h"><h2>Proposals</h2><span class="count">{{ proposals|length }}</span></div>
+  {% for item in proposals %}
+  <article class="rv-card" data-card id="rv-{{ item.intent_id }}">
+    <div class="rv-head">
+      <span title="{{ item.op }}">From {{ {'sweep': 'the sweep', 'loop': 'Alfred', 'ask': 'a prompt'}.get(item.origin, item.origin or 'the sweep') }}</span>
+      <span class="grow"></span>
+      {% if item.ts %}{{ ui.when(item.ts) }}{% endif %}
+    </div>
+    <h2 class="rv-title">
+      {% if item.target and item.target.id and (item.op or '').startswith('task.') %}<a href="/tasks/{{ item.target.id }}" data-open-id="{{ item.target.id }}">{{ item._title }}</a>
+      {% elif item.target and item.target.id %}{{ item._title or item.target.id }}{% else %}{{ item._desc }}{% endif %}
+    </h2>
+    {% if item.note %}<p class="rv-note">{{ item.note }}</p>{% endif %}
+    {% if item.changes %}
+    <dl class="diff">
+      {% for key, value in item.changes.items() %}
+      {% set was = item.base.get(key) if item.base else none %}
+      <dt>{{ key|replace('_', ' ')|capitalize }}</dt>
+      <dd>{% if was not in (none, '') %}<span class="was">{{ was }}</span>{{ ui.icon('arrow-r', 'icon-xs') }}{% endif %}<span class="now">{{ ('Yes' if value else 'No') if value is sameas true or value is sameas false else (value if value not in (none, '') else 'cleared') }}</span></dd>
+      {% endfor %}
+    </dl>
+    {% elif item.payload %}
+    <dl class="diff">{% for key, value in item.payload.items() if value not in (none, '') %}<dt>{{ key|capitalize }}</dt><dd><span class="now">{{ value }}</span></dd>{% endfor %}</dl>
+    {% endif %}
+    <div class="rv-body">
+      {# The comment goes with either decision. On accept it lands in the
+         task's Log beside the change. On reject it is logged on the task,
+         because the reason a proposal was wrong is the most useful thing in
+         the exchange. #}
+      <form class="rv-form" data-form="/review/{{ item.intent_id }}/accept" data-out=".rv-body" data-no-enter>
+        <input class="input" type="text" name="comment" maxlength="600" placeholder="Why? (optional, goes in the Log)" aria-label="Comment">
+        <button class="btn btn-primary" type="submit" data-rv="accept" formaction="/review/{{ item.intent_id }}/accept">{{ ui.icon('check', 'icon-sm') }} Accept</button>
+        <button class="btn" type="submit" data-rv="reject" formaction="/review/{{ item.intent_id }}/reject">Reject</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if failed %}
+<section class="section">
+  <div class="sec-h"><h2>Could not be applied</h2><span class="count">{{ failed|length }}</span></div>
+  {% for item in failed %}
+  <article class="rv-card bad" data-card>
+    <div class="rv-head"><span title="{{ item.op }}">From {{ {'web': 'the website', 'sweep': 'the sweep', 'loop': 'Alfred', 'ask': 'a prompt'}.get(item.origin, item.origin or 'unknown') }}</span><span class="grow"></span>{% if item.ts %}{{ ui.when(item.ts) }}{% endif %}</div>
+    <h2 class="rv-title">{% if item.target and item.target.id %}<a href="/tasks/{{ item.target.id }}" data-open-id="{{ item.target.id }}">{{ item._title or item.target.id }}</a>{% else %}{{ item._desc }}{% endif %}</h2>
+    {% if item._error %}<p class="rv-note err">{{ item._error }}</p>{% endif %}
+    {% if item.changes %}<dl class="diff">{% for key, value in item.changes.items() %}<dt>{{ key|replace('_', ' ')|capitalize }}</dt><dd><span class="now">{{ value if value not in (none, '') else 'cleared' }}</span></dd>{% endfor %}</dl>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

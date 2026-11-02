@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Commits{% endblock %}
+{% block page_id %}history{% endblock %}
+{% block crumbs %}<a href="/log">Log</a><span class="sep">/</span><span class="here">Commits</span>{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Log</h1></div>
+{% with tab = 'commits' %}{% include "_logtabs.html" %}{% endwith %}
+<div class="toolbar" data-filters>
+  <label class="filter-input">{{ ui.icon('search', 'icon-sm') }}<span class="sr-only">Filter commits</span>
+    <input class="input" type="search" placeholder="Find a commit" data-filter="q" autocomplete="off"></label>
+  <button class="btn btn-ghost btn-sm" type="button" data-filter="human" aria-pressed="false" title="{{ auto }} of the last {{ commits|length }} were automated">Yours only</button>
+  <span class="count-note" data-count hidden></span>
+</div>
+{% if commits %}
+<ul class="commit-list" data-list>
+  {% for c in commits %}
+  <li class="commit{{ ' auto' if c.auto }}" data-id="{{ c.sha }}" data-title="{{ c.subject }} {{ c.sha }}" data-auto="{{ '1' if c.auto else '0' }}">
+    <span class="when" title="{{ c.at }}">{{ rel_time(c.at[:19]|replace(' ', 'T') ~ c.at[19:]|replace(' ', '')) }}</span>
+    <span class="subj" title="{{ c.subject }}{% if c.run %} · run {{ c.run }}{% endif %}">{{ c.subject }}</span>
+    <code>{{ c.sha }}</code>
+  </li>
+  {% endfor %}
+</ul>
+<p class="muted small" style="padding-left:12px">Every change is an ordinary commit. To undo one, <code>git revert</code> it.</p>
+{% else %}
+{{ ui.empty('commit', 'No commits to show', 'The repo has no history yet, or git is not available here.') }}
+{% endif %}
+{% endblock %}

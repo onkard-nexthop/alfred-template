@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Projects{% endblock %}
+{% block page_id %}projects{% endblock %}
+{% block crumbs %}<span class="here">Projects</span>{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>Projects</h1>
+  <div class="actions"><button class="btn btn-ghost btn-sm" type="button" data-act="new-project">{{ ui.icon('plus', 'icon-xs') }} New project</button></div>
+</div>
+
+<form class="inline-form" data-form="/projects/new" data-new-project hidden>
+  <input class="input" name="name" required maxlength="120" placeholder="Project name" aria-label="Project name">
+  <textarea class="textarea" name="objectives" rows="2" placeholder="Objectives, one per line" aria-label="Objectives"></textarea>
+  <div class="form-btns"><button class="btn btn-sm" type="button" data-act="new-project">Cancel</button><button class="btn btn-sm btn-primary" type="submit">Create</button></div>
+  <div class="composer-result"></div>
+</form>
+
+{% set active = projects|selectattr('status', 'equalto', 'active')|list %}
+{% set other = projects|rejectattr('status', 'equalto', 'active')|list %}
+{% if not projects %}
+{{ ui.empty('folder', 'No projects yet', 'Projects group your tasks.', '<button class="btn btn-primary" type="button" data-act="new-project">New project</button>') }}
+{% endif %}
+<div class="grid-cards" data-sortable-cards>
+  {% for p in active %}{% include "_pcard.html" %}{% endfor %}
+</div>
+{% if other %}
+<details class="fold">
+  <summary>{{ ui.icon('chev-r', 'icon-xs') }} {{ other|length }} archived or paused</summary>
+  <div class="grid-cards">{% for p in other %}{% include "_pcard.html" %}{% endfor %}</div>
+</details>
+{% endif %}
+{% endblock %}

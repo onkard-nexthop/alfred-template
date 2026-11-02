@@ -1,0 +1,75 @@
+# Alfred configuration: the parts of the system that are data.
+#
+# Hand-editable. The first run (routines/first-run.md) writes it, and /setup changes it
+# later. The routines themselves are described in routines/.
+#
+# While owner.name is blank, this is the template's config. First run then treats every
+# value below as a default and asks every setup question.
+
+owner:
+  name: ""
+  timezone: ""            # IANA name, e.g. America/Los_Angeles
+
+# Every connector is optional. Alfred works with all of them off. A disabled connector
+# is never read, and its routine steps are skipped without recording a failure.
+# Invocations and gotchas: connectors/<name>.md
+connectors:
+  claude:
+    enabled: true         # Claude Code transcripts under ~/.claude/projects
+  github:
+    enabled: false
+    login: ""             # your GitHub handle. Used to spot your own approvals
+    org: ""               # e.g. your-org. Probes access, and builds PR links
+    # Repos whose `repo#123` references become links on the website.
+    repos: []             # e.g. [app, app-config]
+  jira:
+    enabled: false
+    base_url: ""          # e.g. https://your-org.atlassian.net
+    project_keys: []      # e.g. [PROJ]. Keys that become links on the website
+  slack:
+    enabled: false        # a Slack MCP server
+  calendar:
+    enabled: false
+    via: ""               # google (a calendar MCP) | glean (search with app: gcal)
+  email:
+    enabled: false
+    via: ""               # gmail (a Gmail MCP) | glean (search with app: gmailnative)
+  search:
+    enabled: false
+    provider: ""          # glean, or another search MCP
+
+# The loop: one long-running Claude Code session that owns the scheduled sweep and
+# wakes for website prompts and notes. See routines/boot.md and routines/loop.md.
+# With enabled: false, boot creates no cron job and starts no waiter. Website clicks
+# still apply. Notes and "Tell Alfred" prompts wait for a session with the loop on.
+loop:
+  enabled: true
+  # 5-field cron, local time. Daily at 08:03 by default. Weekdays only is
+  # "3 8 * * 1-5". Every N hours is "7 */N * * *". Claude Code drops a recurring job
+  # after 7 days, and each sweep re-arms it, so fire at least once a week.
+  sweep_cron: "3 8 * * *"
+
+# Where bin/backup_mirror.py keeps a mirror of this repo. With no git remote, this is
+# the only second copy.
+backup:
+  mirror_path: "~/alfred-backups/alfred.git"
+
+# Projects: slug -> display name. Tasks reference a project by slug. Each has a
+# projects/<slug>.md page. Keep this a block: the website adds new projects under it.
+projects:
+  # work: Work
+
+# Archived or merged projects. Kept out of the active map above, so overviews don't
+# surface them. Old tasks that reference the slug still resolve to a readable name.
+archived_projects: {}
+
+# Recurring reminders. See routines/recurring.md. weekday: 0 = Monday.
+# meeting_prep: true gives the entry priority 1 and focus_today on its day, and marks it
+# done once the meeting has passed.
+recurring: []
+# recurring:
+#   - title: Prep for the weekly review
+#     project: work
+#     cadence: weekly       # weekly | daily
+#     weekday: 3
+#     meeting_prep: true

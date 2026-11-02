@@ -1,0 +1,20 @@
+.DS_Store
+*.swp
+*.tmp
+__pycache__/
+*.pyc
+
+# Drafts of the Daily Activity Report stay out of git until approved.
+# See routines/daily-activity-report.md.
+journal/reports/drafts/
+
+# The website's per-host settings (uid, bind, timezone), written on first run.
+service/.env
+.env
+
+# Per-machine Alfred state, written by routines/first-run.md on first run.
+.claude/settings.local.json
+.claude/alfred-host-initialized
+
+# Claude Code scheduler lock, per machine.
+.claude/scheduled_tasks.lock

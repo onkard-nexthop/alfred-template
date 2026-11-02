@@ -1,0 +1,149 @@
+{% import "_ui.html" as ui %}
+{% from "_feed.html" import feed_item %}
+{# The task detail, in the slide-over and on /tasks/<id>.
+
+   Only fields that hold a value are shown. "Edit details" (or `e`) reveals
+   the rest. The Log and its composer are the main thing here. Every control
+   carries the file's value as data-base, which goes with the edit for the
+   applier's per-field check. #}
+{% set t = task %}
+{% set focus_on = t.focus_today == today %}
+{% set overdue = t.is_overdue(today) %}
+{% set jira_v, pr_v = t.meta.get('jira'), t.meta.get('pr') %}
+{% set links_editable = (jira_v is not iterable or jira_v is string) and (pr_v is not iterable or pr_v is string) %}
+{% set flagged = t.meta.get('deprioritized') or t.meta.get('review') %}
+{# Each of these renders Markdown, so each runs once. #}
+{% set details = t.details_html %}
+{% set log = log_with_origin(t) %}
+<div class="tp" data-task="{{ t.id }}" data-title="{{ t.title }}" data-kind="{{ t.kind }}">
+  <h1 class="tp-title">{{ t.title_html|safe }}</h1>
+  <div class="tp-sub">
+    {% if t.kind == 'reading' %}<span>Reading</span><span class="dot-sep"></span>{% elif t.kind == 'review' %}<span>Review</span><span class="dot-sep"></span>{% endif %}
+    {% set upd = (t.meta.get('updated_at') or t.meta.get('updated') or '')|string %}
+    {% if upd %}<span>Updated {{ ui.when(upd) }}</span>{% endif %}
+    {% if t.pending %}<span class="dot-sep"></span><span class="pending-note"><span class="pending-dot"></span> Edit waiting to be written</span>{% endif %}
+  </div>
+
+  {% if t.error %}<div class="callout callout-bad">{{ ui.icon('alert') }}<p>The frontmatter did not parse: {{ t.error }}</p></div>{% endif %}
+
+  {% if queued %}
+  <ul class="queue-list tp-queue" data-queued>
+    {% for item in queued %}
+    <li data-intent="{{ item.intent_id }}"><span class="pending-dot"></span><span class="q-what">{{ item._desc }}</span>
+      <button class="btn btn-sm btn-ghost" type="button" data-act="cancel" data-intent="{{ item.intent_id }}" title="Drop this edit">Undo</button></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <div class="props" data-props>
+    <div class="prop-k">Status</div>
+    <div class="prop-v">
+      <select class="select" data-field="status" data-base="{{ t.status }}" aria-label="Status">
+        {% for o in ('active', 'done', 'archived', 'cancelled') %}<option value="{{ o }}" {% if t.status == o %}selected{% endif %}>{{ o|capitalize }}</option>{% endfor %}
+      </select>
+    </div>
+
+    <div class="prop-k"{% if not t.deadline %} data-empty{% endif %}>Deadline</div>
+    <div class="prop-v prop-date"{% if not t.deadline %} data-empty{% endif %}>
+      <input class="input" type="date" data-field="deadline" data-base="{{ t.deadline or '' }}" value="{{ t.deadline or '' }}" aria-label="Deadline">
+      {{ ui.due(t.deadline, today) }}
+      <span class="quick-dates">
+        <button class="qd" type="button" data-set-date="today">Today</button>
+        <button class="qd" type="button" data-set-date="tomorrow">Tomorrow</button>
+        <button class="qd" type="button" data-set-date="fri">Friday</button>
+        <button class="qd" type="button" data-set-date="next mon">Next Mon</button>
+        {% if t.deadline %}<button class="qd" type="button" data-set-date="">Clear</button>{% endif %}
+      </span>
+    </div>
+
+    <div class="prop-k"{% if not focus_on %} data-empty{% endif %}>Today</div>
+    <div class="prop-v"{% if not focus_on %} data-empty{% endif %}>
+      <button class="toggle-chip tc-f" type="button" data-toggle="focus_today" data-on="{{ today.isoformat() }}"
+              data-base="{{ t.focus_today or '' }}" aria-pressed="{{ 'true' if focus_on else 'false' }}"
+              title="{{ 'Already on today\'s list because it is ' ~ ('overdue' if overdue else 'due today') if t.is_focus(today) and not focus_on else 'Make progress today  (f)' }}">
+        {{ 'Flagged for today' if focus_on else 'Make progress today' }}</button>
+    </div>
+
+    <div class="prop-k"{% if not t.priority %} data-empty{% endif %}>Priority</div>
+    <div class="prop-v"{% if not t.priority %} data-empty{% endif %}>
+      <input class="input tnum" type="number" min="1" max="200" data-field="priority" data-base="{{ t.priority or '' }}"
+             value="{{ t.priority or '' }}" placeholder="Unranked" aria-label="Priority" style="width:110px">
+    </div>
+
+    <div class="prop-k"{% if not t.project %} data-empty{% endif %}>Project</div>
+    <div class="prop-v"{% if not t.project %} data-empty{% endif %}>
+      <select class="select" data-field="project" data-base="{{ t.project }}" aria-label="Project">
+        {% if not t.project %}<option value="" selected>None</option>{% endif %}
+        {% for slug, name in names.items() %}<option value="{{ slug }}" {% if t.project == slug %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        {% if t.project and t.project not in names %}<option value="{{ t.project }}" selected>{{ t.project }}</option>{% endif %}
+      </select>
+    </div>
+
+    <div class="prop-k"{% if not flagged %} data-empty{% endif %}>Flags</div>
+    <div class="prop-v"{% if not flagged %} data-empty{% endif %}>
+      {% if t.kind == 'reading' %}
+      <button class="toggle-chip tc-r" type="button" data-toggle="review" data-on="1" data-base="{{ '1' if t.meta.get('review') else '0' }}"
+              aria-pressed="{{ 'true' if t.meta.get('review') else 'false' }}"{% if not t.meta.get('review') %} data-off{% endif %}>Review list</button>
+      {% else %}
+      <button class="toggle-chip tc-d" type="button" data-toggle="deprioritized" data-on="1" data-base="{{ '1' if t.meta.get('deprioritized') else '0' }}"
+              aria-pressed="{{ 'true' if t.meta.get('deprioritized') else 'false' }}"{% if not t.meta.get('deprioritized') %} data-off{% endif %}>Deprioritized</button>
+      {% endif %}
+    </div>
+
+    <div class="prop-k"{% if not t.refs %} data-empty{% endif %}>Links</div>
+    <div class="prop-v"{% if not t.refs %} data-empty{% endif %}>
+      {% for r in t.refs %}
+        {% if r.url %}<a class="chip" href="{{ r.url }}" {% if r.ref %}data-ref="{{ r.ref }}"{% endif %}>{{ ui.icon('pr' if r.kind == 'pr' else 'ticket', 'icon-xs') }}{{ r.label }}</a>
+        {% else %}<span class="chip">{{ r.label }}</span>{% endif %}
+      {% endfor %}
+    </div>
+    {% if links_editable %}
+    <div class="prop-k" data-edit-only>Ticket</div>
+    <div class="prop-v" data-edit-only><input class="input" data-field="jira" data-base="{{ jira_v or '' }}" value="{{ jira_v or '' }}" placeholder="PROJ-123" style="width:100%"></div>
+    <div class="prop-k" data-edit-only>PR</div>
+    <div class="prop-v" data-edit-only><input class="input" data-field="pr" data-base="{{ pr_v or '' }}" value="{{ pr_v or '' }}" placeholder="org/repo#123" style="width:100%"></div>
+    {% endif %}
+  </div>
+  <button class="more-btn" type="button" data-act="edit-details" aria-expanded="false">{{ ui.icon('plus', 'icon-xs') }}<span>Edit details</span></button>
+
+  <section class="tp-desc" data-desc>
+    <div data-desc-view class="desc-view{% if details|length > 900 %} clamped{% endif %}">
+      {% if details %}<article class="prose">{{ details|safe }}</article>{% endif %}
+      <div class="desc-acts">
+        {% if details|length > 900 %}<button class="btn btn-sm btn-ghost" type="button" data-act="desc-more">Show all</button>{% endif %}
+        <button class="btn btn-sm btn-ghost" type="button" data-act="edit-desc">{{ 'Edit description' if details else 'Add a description' }}</button>
+      </div>
+    </div>
+    <div class="desc-edit" data-desc-edit hidden>
+      <textarea class="textarea" aria-label="Description" data-desc-text>{{ t.intro_raw }}</textarea>
+      <div class="row-btns"><span class="muted small grow">The first line is the title.</span>
+        <button class="btn btn-sm" type="button" data-act="cancel-desc">Cancel</button>
+        <button class="btn btn-sm btn-primary" type="button" data-act="save-desc">Save</button></div>
+    </div>
+  </section>
+
+  <section class="tp-log">
+    <h2 class="tp-h">Log</h2>
+    {{ ui.composer("/tasks/" ~ t.id ~ "/note", "note", "Add to the Log", "Add to the Log", "to add") }}
+    <ol class="timeline" data-log>
+      {% for e in log %}
+      <li class="tl-item from-{{ e.origin }}"{% if loop.index > 12 %} hidden data-more{% endif %}>
+        <span class="tl-dot" title="{{ e.origin_title }}"></span>
+        <div>
+          <div class="tl-when">{{ nice_date(e.stamp[:10]) if e.stamp else '' }}{% if e.auto %} {{ e.stamp[11:] }}{% endif %}
+            <span class="tl-who" title="{{ e.origin_title }}">{{ e.origin_label }}</span></div>
+          <div class="tl-what">{{ e.html|safe }}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if log|length > 12 %}<button class="btn btn-sm btn-ghost tl-more" type="button" data-act="more-log">{{ log|length - 12 }} older</button>{% endif %}
+  </section>
+
+  <details class="raw tp-raw">
+    <summary>{{ ui.icon('chev-r', 'icon-xs') }} More{% if history %} · {{ history|length }} recorded changes{% endif %}</summary>
+    {% if history %}<ul class="feed">{% for e in history %}{{ feed_item(e, True, False) }}{% endfor %}</ul>{% endif %}
+    <dl class="raw-meta">{% for k, v in t.meta.items() %}<dt>{{ k }}</dt><dd>{{ v if v is not none else '—' }}</dd>{% endfor %}</dl>
+    <p class="muted small"><code>git log --follow {{ t.path.name }}</code> replays this task's whole life.</p>
+  </details>
+</div>

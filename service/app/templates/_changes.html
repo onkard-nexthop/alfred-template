@@ -1,0 +1,9 @@
+{% import "_ui.html" as ui %}
+{% from "_feed.html" import feed_item %}
+{% if not since %}
+<p class="muted small" style="padding:6px 8px">This is your first visit from this browser. Changes show here next time.</p>
+{% elif changes %}
+<ul class="feed">{% for e in changes %}{{ feed_item(e) }}{% endfor %}</ul>
+{% else %}
+{{ ui.empty('check', 'Nothing new', 'No changes since you last looked, ' ~ rel_time(since) ~ '.') }}
+{% endif %}

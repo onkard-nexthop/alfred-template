@@ -1,0 +1,11 @@
+.DS_Store
+*.swp
+*.tmp
+journal/reports/drafts/
+__pycache__/
+*.pyc
+service/.env
+
+# Per-machine Alfred state, written by routines/boot.md on first run
+.claude/settings.local.json
+.claude/alfred-host-initialized

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block page_id %}project{% endblock %}
+{% block crumbs %}<a href="/projects">Projects</a><span class="sep">/</span><span class="here">{{ project.name }}</span>{% endblock %}
+{% block body %}
+{% set names = project_names %}
+{% set meta = project.meta or {} %}
+<div class="page-head pc-{{ pcolor(project.slug) }}">
+  <div>
+    <h1 class="with-dot"><span class="pdot"></span>{{ project.name }}{% if meta.get('status') and meta.get('status') != 'active' %} <span class="pill {{ meta.get('status') }}">{{ meta.get('status')|capitalize }}</span>{% endif %}</h1>
+  </div>
+  <div class="actions"><button class="btn btn-ghost btn-sm" type="button" data-act="new" data-project="{{ project.slug }}">{{ ui.icon('plus', 'icon-xs') }} New task here</button></div>
+</div>
+{% if project.error %}<div class="callout callout-bad">{{ ui.icon('alert') }}<p>The frontmatter did not parse: {{ project.error }}</p></div>{% endif %}
+
+<div class="two-col">
+  <div>
+    <section class="section">
+      <div class="sec-h"><h2>Open tasks</h2><span class="count">{{ project.tasks|length }}</span></div>
+      {% if project.tasks %}
+      <ul class="list" data-list>{% for t in project.tasks %}{{ ui.row(t, today, names, show_project=False) }}{% endfor %}</ul>
+      {% else %}<p class="quiet-empty">Nothing open.</p>{% endif %}
+    </section>
+    <section class="section">
+      <article class="prose about">{{ project.html|safe }}</article>
+    </section>
+  </div>
+  <aside>
+    <section class="section">
+      <div class="sec-h side-sec"><h2>Add a note</h2></div>
+      {{ ui.composer("/projects/" ~ project.slug ~ "/note", "pnote", "A decision, a date, a change of scope", "Add a note", "to add") }}
+    </section>
+  </aside>
+</div>
+{% endblock %}

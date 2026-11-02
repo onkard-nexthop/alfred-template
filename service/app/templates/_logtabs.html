@@ -1,0 +1,4 @@
+<nav class="tabs" aria-label="Log views">
+  <a href="/log" class="{{ 'on' if tab == 'days' }}" {% if tab == 'days' %}aria-current="page"{% endif %}>Days</a>
+  <a href="/history" class="{{ 'on' if tab == 'commits' }}" {% if tab == 'commits' %}aria-current="page"{% endif %}>Commits</a>
+</nav>

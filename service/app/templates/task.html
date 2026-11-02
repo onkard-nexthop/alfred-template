@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ task.title[:70] }}{% endblock %}
+{% block page_id %}task{% endblock %}
+{% block crumbs %}
+<a href="/board">Board</a><span class="sep">/</span>
+{% if task.project %}<a href="/projects/{{ task.project }}">{{ names.get(task.project, task.project) }}</a><span class="sep">/</span>{% endif %}
+<span class="here">{{ task.title }}</span>
+{% endblock %}
+{% block body %}
+<div class="task-page">{% include "_task_panel.html" %}</div>
+{% endblock %}
