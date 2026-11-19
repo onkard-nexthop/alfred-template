@@ -267,7 +267,7 @@ def test_people_slack_ids_map_to_names(client):
     head = "---\nslug: {s}\nname: '{n}'\nrole: ''\norg: ''\n{x}created: '2026-09-01'\n"
     tail = "updated_at: '2026-09-01T09:00:00+00:00'\naliases: []\n---\n\nNote.\n"
     added = [people / "slack-sam.md", people / "no-slack.md"]
-    added[0].write_text(head.format(s="slack-sam", n="Slack Sam", x="slack_id: 'U0SLACKSAM1'\n") + tail)
+    added[0].write_text(head.format(s="slack-sam", n="Slack Sam", x="slack_id: 'USLACKSAMX'\n") + tail)
     added[1].write_text(head.format(s="no-slack", n="No Slack", x="") + tail)
     try:
         rows = client.get("/api/people").json()
@@ -275,9 +275,9 @@ def test_people_slack_ids_map_to_names(client):
         for f in added:
             f.unlink()
     by_id = {r["slack_id"]: r for r in rows if r["slack_id"]}
-    assert by_id["U0SLACKSAM1"]["name"] == "Slack Sam"
-    assert by_id["U0SLACKSAM1"]["slug"] == "slack-sam"
-    assert "U0UNKNOWN" not in by_id
+    assert by_id["USLACKSAMX"]["name"] == "Slack Sam"
+    assert by_id["USLACKSAMX"]["slug"] == "slack-sam"
+    assert "UUNKNOWNXX" not in by_id
     assert not any(r["slug"] == "no-slack" and r["slack_id"] for r in rows)
     assert any(r["slug"] == "no-slack" for r in rows)
 

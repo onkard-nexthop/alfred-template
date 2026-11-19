@@ -25,7 +25,7 @@ slug: pat-example
 name: 'Pat Example'
 role: 'Engineer'
 org: 'Example Org'
-slack_id: 'U0TESTPAT01'
+slack_id: 'UTESTPATXX'
 created: '2026-09-01'
 updated_at: '2026-09-20T09:00:00+00:00'
 aliases: [patty, 'P. Example']
@@ -73,7 +73,7 @@ def test_people_cli():
         out = run(root, "pat-example")
         first = out.stdout.splitlines()[0]
         check("identity line has role, org and Slack id",
-              all(x in first for x in ("Engineer", "Example Org", "<@U0TESTPAT01>", "patty")), first)
+              all(x in first for x in ("Engineer", "Example Org", "<@UTESTPATXX>", "patty")), first)
 
         print("[log]")
         lines = out.stdout.splitlines()[1:]
