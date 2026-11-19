@@ -10,7 +10,6 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import os
-import sys
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,17 +21,75 @@ from . import render
 
 DATA_ROOT = Path(os.environ.get("ALFRED_DATA_ROOT", "/data"))
 
-# bin/ lives inside the mounted repo. The task rules and the intent format each
-# have one implementation, shared with the applier, so the board and
-# tasks/INDEX.md cannot disagree. The queue import is guarded: the read views
-# still render when the queue module cannot load.
-sys.path.insert(0, str(DATA_ROOT / "bin"))
-import alfred_rules as rules_mod  # noqa: E402
+# The task rules and the intent format each have one implementation, shared with the
+# applier, so the board and tasks/INDEX.md cannot disagree. `alfred` is importable at
+# PYTHONPATH=/srv (the container) and from the repo root (host tests), no sys.path hack.
+from alfred import cron as _cron
+from alfred import jobs_agent as _jobs_agent
+from alfred import owner as _owner
+from alfred import paths as _paths
+from alfred import queue as _Q
+from alfred import rules as rules_mod
+from alfred import state as _state
 
-try:
-    import alfred_queue as queue_mod
-except Exception:  # noqa: BLE001
-    queue_mod = None
+
+class _QueueCompat:
+    """`queue_mod`'s old surface (`bin/alfred_queue.py`), kept so the many read sites below
+    don't all need rewriting, now backed by `alfred/queue.py`'s request files plus
+    `applier_agent`'s and `jobs_agent`'s own side files. `loop_state`/`lease` lose some
+    fidelity (no more "waiting: <reason>" detail) since there is no `loop.json`/`busy.json`
+    any more — a claimed job in `queue/claimed/` is the lease."""
+
+    DEFAULT_SWEEP_CRON = _state.DEFAULT_SWEEP_CRON
+    PROPOSALS = "proposals"
+    next_fire = staticmethod(_cron.next_fire)
+    loop_config = staticmethod(_state.loop_config)
+    proposals = staticmethod(_state.proposals)
+    failures = staticmethod(_state.failures)
+    state = staticmethod(_state.read_state)
+    recent_asks = staticmethod(_jobs_agent.recent_asks)
+    ask_status = staticmethod(_jobs_agent.ask_status)
+    write_ask = staticmethod(_jobs_agent.write_ask)
+
+    @staticmethod
+    def write_intent(*, op: str, target: dict | None = None, changes: dict | None = None,
+                     note: str | None = None, base: dict | None = None, payload: dict | None = None,
+                     origin: str = "web", bucket: str = "pending") -> str:
+        """Compat for callers still using the old `write_intent(..., bucket=...)` shape
+        (mainly tests). `bucket=PROPOSALS` goes to `applier_agent.propose`, anything else is a
+        normal queued request."""
+        if bucket == _QueueCompat.PROPOSALS:
+            return _state.propose(op, target, changes, note, payload, base)
+        return _Q.enqueue(op, {"target": target or {}, "changes": changes or {}, "note": note,
+                               "base": base or {}, "payload": payload or {}}, origin=origin)
+
+    @staticmethod
+    def root() -> Path:
+        return _paths.home()
+
+    @staticmethod
+    def pending() -> list[dict[str, Any]]:
+        return [{"intent_id": r.id, "op": r.kind, "origin": r.origin, "ts": r.ts,
+                "_path": str(r.path), **r.payload}
+                for r in _Q.pending() if r.kind in _state.OPS]
+
+    @staticmethod
+    def loop_state() -> dict[str, Any]:
+        hb = _owner.read_heartbeat()
+        heartbeat = (dt.datetime.fromtimestamp(hb["ts"]).astimezone().isoformat(timespec="seconds")
+                    if hb.get("ts") else None)
+        return {"heartbeat": heartbeat, "waiting": None}
+
+    @staticmethod
+    def lease() -> dict[str, Any] | None:
+        claimed = _Q.claimed_all(_jobs_agent.WAITER_KINDS)
+        if not claimed:
+            return None
+        r = claimed[0]
+        return {"job": r.kind, "since": dt.datetime.fromtimestamp(r.ts).astimezone().isoformat(timespec="seconds")}
+
+
+queue_mod = _QueueCompat()
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _YEAR_RE = re.compile(r"^\d{4}$")
@@ -281,7 +338,7 @@ class Task:
         return as_date(self.meta.get("focus_today"))
 
     def is_focus(self, ref: dt.date) -> bool:
-        return rules_mod.is_focus(self, ref)
+        return rules_mod.is_focus(self, ref)  # type: ignore[arg-type]  # Task duck-types TaskFile
 
     def is_overdue(self, ref: dt.date) -> bool:
         deadline = self.deadline
@@ -321,7 +378,7 @@ class Task:
         that difference is the provenance signal rules/tasks.md describes — so
         it is worth showing rather than flattening.
         """
-        out: list[dict[str, str]] = []
+        out: list[dict[str, Any]] = []
         for raw in self._split()[1].split("\n"):
             line = raw.rstrip()
             if not line:
@@ -432,7 +489,7 @@ def pending_task_ids() -> set[str]:
             str((i.get("target") or {}).get("id") or "")
             for i in queue_mod.pending()
         } - {""}
-    except Exception:  # noqa: BLE001
+    except Exception:
         return set()
 
 
@@ -456,51 +513,22 @@ def get_task(task_id: str) -> Task | None:
 
 def _sort_key(task: Task) -> tuple:
     """alfred_rules.sort_key, the order tasks/INDEX.md uses, titles included."""
-    return rules_mod.sort_key(task.file if task.file is not None else task)
+    return rules_mod.sort_key(task.file if task.file is not None else task)  # type: ignore[arg-type]  # Task duck-types TaskFile
 
 
 def task_board(ref: dt.date | None = None) -> dict[str, Any]:
     """The board as rules/tasks.md describes it: focus section first, then
     ranked, then unranked grouped by project. Nothing appears twice."""
     ref = ref or today()
-    every = [t for t in active_tasks() if t.status == "active"]
-    tasks = [t for t in every if t.kind not in rules_mod.SIDE_KINDS]
-    reading = [t for t in every if t.kind == "reading"]
-    reviews = [t for t in every if t.kind == "review"]
-
-    # rules/tasks.md: a deprioritized task "stays visible", since the owner
-    # still wants to see it. It goes last and clearly labelled. build_index
-    # already split it out; this did not, so the site showed it inside its
-    # project group while the generated index listed it separately. Two views of one board have to
-    # agree.
-    deprioritized = sorted([t for t in tasks if t.meta.get("deprioritized")],
-                           key=_sort_key)
-    depri_ids = {t.id for t in deprioritized}
-    tasks = [t for t in tasks if t.id not in depri_ids]
-
-    focus = sorted([t for t in tasks if t.is_focus(ref)], key=_sort_key)
-    focus_ids = {t.id for t in focus}
-    rest = [t for t in tasks if t.id not in focus_ids]
-
-    ranked = sorted([t for t in rest if t.priority is not None], key=_sort_key)
-    ranked_ids = {t.id for t in ranked}
+    # rules.board_sections is the one implementation, shared with tasks/INDEX.md, so
+    # the site and the generated index cannot disagree (a deprioritized task goes last).
+    board, reading, reviews = rules_mod.split_kinds(active_tasks())
+    sections = rules_mod.board_sections(board, ref, key=_sort_key)
+    focus, ranked, deprioritized = sections.focus, sections.ranked, sections.deprioritized
 
     names = project_names()
-    grouped: dict[str, list[Task]] = {}
-    for task in rest:
-        if task.id in ranked_ids:
-            continue
-        grouped.setdefault(task.project or "unassigned", []).append(task)
-    for bucket in grouped.values():
-        bucket.sort(key=_sort_key)
-
-    # Project sections follow the order set on each projects/<slug>.md page,
-    # then fall back to alphabetical for any project without one.
-    order = project_order()
-    groups = sorted(
-        ((names.get(slug, slug or "Unassigned"), slug, items) for slug, items in grouped.items()),
-        key=lambda row: (order.get(row[1], 10_000), row[0].lower()),
-    )
+    groups = [(names.get(slug, slug or "Unassigned"), slug, sections.grouped[slug])
+              for slug in rules_mod.ordered_projects(sections.grouped, names, project_order())]
 
     return {
         "focus": focus,
@@ -510,7 +538,7 @@ def task_board(ref: dt.date | None = None) -> dict[str, Any]:
         "reviews": sorted(reviews, key=_sort_key),
         "deprioritized": deprioritized,
         "overdue": [t for t in focus if t.is_overdue(ref)],
-        "total": len(tasks),
+        "total": sections.total,
         "today": ref,
     }
 
@@ -719,7 +747,7 @@ def recent_asks(limit: int = 3) -> list[dict[str, Any]]:
         return []
     try:
         return queue_mod.recent_asks(limit)
-    except Exception:  # noqa: BLE001 - the board must render without it
+    except Exception:
         return []
 
 
@@ -738,7 +766,7 @@ def _loop_status(now: dt.datetime) -> dict[str, Any]:
     try:
         loop = queue_mod.loop_state()
         held = queue_mod.lease()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return {"state": "offline", "since": None, "job": None, "waiting": None}
 
     def age(value: Any) -> float | None:
@@ -796,7 +824,7 @@ def runner_state() -> dict[str, Any]:
         pending = len(queue_mod.pending())
         proposals = len(queue_mod.proposals())
         failed = len(queue_mod.failures())
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return {"available": False, "sources": [], "pending": 0, "proposals": 0,
                 "failed": 0, "stale": False, "error": str(exc)}
 
@@ -1043,7 +1071,7 @@ def pending_intents() -> list[dict[str, Any]]:
         return []
     try:
         items = queue_mod.pending()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
     known: dict[str, str] | None = None
     for item in items:
@@ -1055,6 +1083,18 @@ def pending_intents() -> list[dict[str, Any]]:
     return items
 
 
+def waiting_count() -> int:
+    """What the sidebar badge counts: the queued edits Today lists as pending (the same
+    `queue_mod.pending()` that `pending_intents()` reads) plus open Tell Alfred prompts."""
+    if queue_mod is None:
+        return 0
+    try:
+        edits = len(queue_mod.pending())
+    except Exception:
+        edits = 0
+    return edits + sum(1 for a in recent_asks(200) if a.get("state") != "done")
+
+
 def pending_for(target_id: str) -> list[dict[str, Any]]:
     return [i for i in pending_intents() if i["_target"] == target_id]
 
@@ -1063,13 +1103,13 @@ def review_items() -> dict[str, list[dict[str, Any]]]:
     """Proposals awaiting a decision, and intents that could not be applied.
 
     A loop job has nobody to ask when it is unsure, so it proposes here. This
-    is where AGENTS.md rule 5 lands when no session is watching.
+    is where AGENTS.md rule 9 lands when no session is watching.
     """
     if queue_mod is None:
         return {"proposals": [], "failed": []}
     try:
         out = {"proposals": queue_mod.proposals(), "failed": queue_mod.failures()}
-    except Exception:  # noqa: BLE001
+    except Exception:
         return {"proposals": [], "failed": []}
     for group in out.values():
         for item in group:
@@ -1081,7 +1121,7 @@ def auto_commits(limit: int = 60) -> list[dict[str, Any]]:
     """Automated commits with a diffstat.
 
     Worth a page of its own: three days after a bad run, `git log` holds two
-    dozen extra [auto] commits and nothing distinguishes the wrong one. git
+    dozen extra [loop] commits and nothing distinguishes the wrong one. git
     preserves the damage perfectly and gives no help finding it.
     """
     import subprocess
@@ -1093,7 +1133,7 @@ def auto_commits(limit: int = 60) -> list[dict[str, Any]]:
              "--shortstat"],
             capture_output=True, text=True, timeout=20,
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
     if raw.returncode != 0:
         return []
@@ -1106,7 +1146,7 @@ def auto_commits(limit: int = 60) -> list[dict[str, Any]]:
             current = {
                 "sha": short, "full": full, "at": when.strip(), "author": who,
                 "subject": subject, "run": run_id.strip(),
-                "auto": subject.startswith("[auto]"), "stat": "",
+                "auto": subject.startswith("[loop]"), "stat": "",
             }
             out.append(current)
         elif line.strip() and current is not None:
@@ -1311,23 +1351,17 @@ def _colour_order() -> list[str]:
     return order
 
 
-def reading_list() -> dict[str, list[Task]]:
+def reading_list() -> dict[str, Any]:
     """The reading list, review list first, per rules/tasks.md."""
-    items = sorted(
-        [t for t in active_tasks() if t.status == "active" and t.kind == "reading"],
-        key=lambda t: (t.meta.get("created") and str(t.meta.get("created")) or ""),
-        reverse=True)
+    items = rules_mod.newest_first(rules_mod.split_kinds(active_tasks())[1])
     review = [t for t in items if t.meta.get("review")]
     rest = [t for t in items if not t.meta.get("review")]
     return {"review": review, "rest": rest, "total": len(items)}
 
 
 def review_list() -> dict[str, Any]:
-    """The review tab: PRs and docs waiting on the owner, newest first."""
-    items = sorted(
-        [t for t in active_tasks() if t.status == "active" and t.kind == "review"],
-        key=lambda t: (t.meta.get("created") and str(t.meta.get("created")) or ""),
-        reverse=True)
+    """The review tab: docs, and PR reviews asked for outside GitHub, waiting on the owner, newest first."""
+    items = rules_mod.newest_first(rules_mod.split_kinds(active_tasks())[2])
     return {"rest": items, "total": len(items)}
 
 
@@ -1489,3 +1523,268 @@ def _parse_ts(value: Any) -> dt.datetime | None:
     except ValueError:
         return None
     return then if then.tzinfo else then.astimezone()
+
+
+# --------------------------------------------------------------------------
+# shared endpoint data
+# --------------------------------------------------------------------------
+
+def status_summary() -> dict[str, Any]:
+    """`online`, `applier` and `asks` for GET /api/status. The mapping is in
+    the route's docstring."""
+    state = runner_state()
+    loop = (state.get("loop") or {}).get("state")
+    online = bool(state.get("available")) and loop in ("online", "working")
+    if not state.get("available"):
+        applier = "unavailable"
+    elif state.get("error"):
+        applier = "error"
+    elif state.get("blocked"):
+        applier = "blocked"
+    else:
+        applier = "running"
+    asks = sum(1 for a in recent_asks(200) if a.get("state") != "done")
+    return {"online": online, "applier": applier, "asks": asks}
+
+
+def _relative_age(value: Any) -> str:
+    """"3m ago" style age, same thresholds and wording as `alfred queue status`."""
+    then = _parse_ts(value)
+    if not then:
+        return "never"
+    seconds = (dt.datetime.now().astimezone() - then).total_seconds()
+    if seconds < 90:
+        return f"{int(seconds)}s ago"
+    if seconds < 5400:
+        return f"{int(seconds // 60)}m ago"
+    if seconds < 172800:
+        return f"{int(seconds // 3600)}h ago"
+    return f"{int(seconds // 86400)}d ago"
+
+
+def status_lines() -> list[str]:
+    """Human-readable lines for the status popover: edits queued, last sweep, next sweep.
+
+    Phrasing follows `alfred queue status` ("last sweep", "next sweep"), except the first
+    line, which ui-round2.md item 6 spells out as "N edits queued". The shell's generic
+    CheckNow progress counter (`shell/checkNow.ts`) reads `Status.queued` instead, now the
+    shared `/api/status` skeleton's own queue-file count (`alfred.queue.count()`) — a
+    `Q.pending("sweep")`-style check on the old sweep-trigger file no longer applies, since
+    "Check now" writes a real `sweep` queue request (see `alfred.applier_agent.request_
+    immediate_drain`/`intents.sweep`), which that count already includes.
+    """
+    state = runner_state()
+    pending = state.get("pending") or 0
+    return [
+        f"{pending} edit{'' if pending == 1 else 's'} queued",
+        f"last sweep {_relative_age(state.get('last_sweep'))}",
+        f"next sweep {state.get('next_sweep') or 'unscheduled'}",
+    ]
+
+
+def search_items() -> list[dict[str, str]]:
+    """Tasks, projects and people as `{kind, id, title, href, hint}` rows."""
+    index = palette_index()
+    items = [{"kind": "task", "id": t["id"], "title": t["title"],
+              "href": f"/tasks/{t['id']}", "hint": t["projectName"] or ""}
+             for t in index["tasks"]]
+    items += [{"kind": "project", "id": p["slug"], "title": p["name"],
+               "href": f"/projects/{p['slug']}", "hint": p["status"]}
+              for p in index["projects"]]
+    items += [{"kind": "person", "id": p["slug"], "title": p["name"],
+               "href": f"/people/{p['slug']}", "hint": p["role"]}
+              for p in index["people"]]
+    return items
+
+
+# --------------------------------------------------------------------------
+# page views shared by the Jinja routes and the JSON API
+# --------------------------------------------------------------------------
+
+def titled_review_items() -> dict[str, list[dict[str, Any]]]:
+    """Proposals and failed intents, each with the title of its target."""
+    items = review_items()
+    known = titles()
+    for item in items["proposals"] + items["failed"]:
+        item["_title"] = title_for(str((item.get("target") or {}).get("id") or ""), known)
+    return items
+
+
+def home_view(ref: dt.date) -> dict[str, Any]:
+    """What the home page shows: the board, Upcoming and the review items."""
+    board = task_board(ref)
+    items = titled_review_items()
+    focus_ids = {t.id for t in board["focus"]}
+    return {"board": board, "upcoming": upcoming(ref, 14, skip=focus_ids),
+            "proposals": items["proposals"], "failed": items["failed"]}
+
+
+_NO_STATS = {"open": 0, "overdue": 0, "focus": 0, "ranked": 0, "side": 0}
+
+
+def split_side(tasks: list[Task]) -> tuple[list[Task], list[Task]]:
+    """Tasks, then the review and reading tasks, which a project or person page lists apart."""
+    return ([t for t in tasks if t.kind not in rules_mod.SIDE_KINDS],
+            [t for t in tasks if t.kind in rules_mod.SIDE_KINDS])
+
+
+def project_list(ref: dt.date) -> list[dict[str, Any]]:
+    """Projects in display order, each with open, overdue, focus and ranked counts.
+
+    `open` counts tasks only. `side` counts the review and reading tasks."""
+    stats: dict[str, dict[str, int]] = {}
+    for task in active_tasks():
+        if task.status != "active":
+            continue
+        row = stats.setdefault(task.project, dict(_NO_STATS))
+        if task.kind in rules_mod.SIDE_KINDS:
+            row["side"] += 1
+            continue
+        row["open"] += 1
+        row["overdue"] += 1 if task.is_overdue(ref) else 0
+        row["focus"] += 1 if task.is_focus(ref) else 0
+        row["ranked"] += 1 if task.priority else 0
+    order = project_order()
+    items = sorted(projects(), key=lambda p: (
+        p["status"] != "active", order.get(p["slug"], 10_000), p["name"].lower()))
+    for item in items:
+        item["stats"] = stats.get(item["slug"], dict(_NO_STATS))
+        item["color"] = project_color(item["slug"])
+    return items
+
+
+def board_everything(board: dict[str, Any]) -> list[Task]:
+    """Every task a board view lists, in board order."""
+    return (board["focus"] + board["ranked"]
+            + [t for _n, _s, items in board["groups"] for t in items]
+            + board["deprioritized"])
+
+
+def board_columns(everything: list[Task]) -> list[tuple[str, str, list[Task]]]:
+    """The Projects view: tasks by project as (name, slug, tasks)."""
+    by_slug: dict[str, list[Task]] = {}
+    for task in everything:
+        by_slug.setdefault(task.project or "unassigned", []).append(task)
+    names = project_names()
+    order = project_order()
+    columns = []
+    for slug, items in by_slug.items():
+        items.sort(key=lambda t: (bool(t.meta.get("deprioritized")), _sort_key(t)))
+        columns.append((names.get(slug, slug or "Unassigned"), slug, items))
+    columns.sort(key=lambda c: (order.get(c[1], 10_000), c[0].lower()))
+    return columns
+
+
+def board_timeline(tasks: list[Task], ref: dt.date) -> list[tuple[str, str, list[Task]]]:
+    """Active tasks bucketed by deadline, for the Timeline view."""
+    monday_next = ref + dt.timedelta(days=7 - ref.weekday())
+    buckets: dict[str, list[Task]] = {k: [] for k in (
+        "overdue", "today", "tomorrow", "week", "next", "later", "none")}
+    for task in tasks:
+        due = task.deadline
+        if due is None:
+            buckets["none"].append(task)
+        elif due < ref:
+            buckets["overdue"].append(task)
+        elif due == ref:
+            buckets["today"].append(task)
+        elif due == ref + dt.timedelta(days=1):
+            buckets["tomorrow"].append(task)
+        elif due < monday_next:
+            buckets["week"].append(task)
+        elif due < monday_next + dt.timedelta(days=7):
+            buckets["next"].append(task)
+        else:
+            buckets["later"].append(task)
+    labels = {"overdue": "Overdue", "today": "Today", "tomorrow": "Tomorrow",
+              "week": "Later this week", "next": "Next week", "later": "Later",
+              "none": "No deadline"}
+    out = []
+    for key, items in buckets.items():
+        items.sort(key=lambda t: (t.deadline or dt.date.max, _sort_key(t)))
+        if items:
+            out.append((key, labels[key], items))
+    return out
+
+
+def home_merged(board: dict[str, Any], ref: dt.date) -> tuple[
+        list[tuple[str, str, list[Task]]], list[tuple[str, str, list[Task]]]]:
+    """The tasks Today shows below the ranked list, each once.
+
+    Tasks outside focus and ranked split in two. Those with a deadline go to the
+    board's timeline buckets. The rest go to the board's project columns.
+    """
+    rest = [t for _n, _s, items in board["groups"] for t in items] + board["deprioritized"]
+    dated = [t for t in rest if t.deadline is not None]
+    undated = [t for t in rest if t.deadline is None]
+    return board_timeline(dated, ref), board_columns(undated)
+
+
+def task_view(task: Task) -> dict[str, Any]:
+    """What the task page and the slide-over panel show beyond the task."""
+    known = titles()
+    return {
+        "task": task,
+        "names": project_names(),
+        "queued": pending_for(task.id),
+        "history": [decorate_event(e, known) for e in events(limit=30, task_id=task.id)],
+    }
+
+
+def log_index_view() -> dict[str, Any]:
+    """The log page: every dated record, plus the newest events."""
+    known = titles()
+    return {"days": log_days(),
+            "feed": [decorate_event(e, known) for e in events(limit=40)]}
+
+
+def log_day_view(date: str) -> dict[str, Any] | None:
+    """One log day with decorated events and its neighbours. None when empty."""
+    day = log_day(date)
+    if day is None:
+        return None
+    known = titles()
+    day["events"] = [decorate_event(e, known) for e in day["events"]]
+    newer, older = log_neighbours(date)
+    return {"day": day, "newer": newer, "older": older}
+
+
+# --------------------------------------------------------------------------
+# feed data shared by the JSON API
+# --------------------------------------------------------------------------
+
+def ask_status(ask_id: str) -> dict[str, Any] | None:
+    """One Tell Alfred prompt and its state. None when unknown."""
+    return queue_mod.ask_status(ask_id) if queue_mod is not None else None
+
+
+def sync_state() -> dict[str, Any]:
+    """What the optimistic UI watches: which intents still wait, which failed,
+    and whether a drain has landed since the page loaded."""
+    state = runner_state()
+    pending = [{"intent_id": i.get("intent_id"), "target": i.get("_target"),
+                "desc": i.get("_desc")} for i in pending_intents()]
+    failed = []
+    if queue_mod is not None:
+        try:
+            failed = [{"intent_id": f.get("intent_id"),
+                       "target": str((f.get("target") or {}).get("id") or ""),
+                       "error": f.get("_error") or ""}
+                      for f in queue_mod.failures()]
+        except Exception:
+            failed = []
+    loop = state.get("loop") or {}
+    return {
+        "available": state.get("available", False),
+        "last_drain": state.get("last_drain"),
+        "pending": pending,
+        "failed": failed,
+        "proposals": state.get("proposals", 0),
+        "review": (state.get("proposals") or 0) + (state.get("failed") or 0),
+        "loop": loop.get("state", "offline"),
+        "blocked": state.get("blocked"),
+        "signature": "|".join(str(x) for x in (
+            state.get("last_drain"), len(pending), state.get("proposals"),
+            state.get("failed"), loop.get("state"), loop.get("job"),
+            state.get("last_sweep"), state.get("any_failed"), state.get("blocked"))),
+    }

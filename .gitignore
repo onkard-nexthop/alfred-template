@@ -10,7 +10,6 @@ journal/reports/drafts/
 
 # The website's per-host settings (uid, bind, timezone), written on first run.
 service/.env
-.env
 
 # Per-machine Alfred state, written by routines/first-run.md on first run.
 .claude/settings.local.json
@@ -18,3 +17,13 @@ service/.env
 
 # Claude Code scheduler lock, per machine.
 .claude/scheduled_tasks.lock
+
+# Personal config. config.example.yaml is the tracked template. bin/alfred_boot.sh copies it
+# on first run.
+/config.yaml
+
+# Tool caches.
+.pytest_cache/
+.ruff_cache/
+service/web/node_modules/
+service/web/dist/

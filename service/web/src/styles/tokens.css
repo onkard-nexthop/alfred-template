@@ -1,0 +1,92 @@
+/* Retinue design tokens. The portal's slate palette as shadcn variables.
+ * Light values in :root. Dark values under prefers-color-scheme.
+ * Copied verbatim in every agent. Only the --brand line differs. */
+
+:root {
+  color-scheme: light dark;
+
+  --background: #fbfbfc;
+  --card: #ffffff;
+  --card-foreground: #17181c;
+  --popover: #ffffff;
+  --popover-foreground: #17181c;
+  --muted: #f3f3f5;
+  --secondary: #f3f3f5;
+  --secondary-foreground: #464953;
+  --accent: rgba(15, 18, 30, 0.04);
+  --accent-foreground: #17181c;
+  --border: #e8e8ec;
+  --input: #d5d6dc;
+  --foreground: #17181c;
+  --muted-foreground: #5f626c;
+  --faint-foreground: #70737d;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --ring: #6366f1;
+  --success: #166534;
+  --success-soft: #e8f6ed;
+  --success-line: #b8e2c6;
+  --destructive: #c81e1e;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fdecec;
+  --destructive-line: #f5c2c2;
+  --warning: #946200;
+  --warning-soft: #fdf5dc;
+  --warning-line: #f1dc9a;
+
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  --shadow-1: 0 1px 0 rgba(15, 18, 30, 0.03);
+  --shadow-2: 0 1px 2px rgba(15, 18, 30, 0.06), 0 4px 12px rgba(15, 18, 30, 0.06);
+  --shadow-3: 0 2px 6px rgba(15, 18, 30, 0.08), 0 16px 40px rgba(15, 18, 30, 0.12);
+
+  --radius: 8px;
+
+  --brand: #1d4ed8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0f1013;
+    --card: #15161a;
+    --card-foreground: #e9eaee;
+    --popover: #15161a;
+    --popover-foreground: #e9eaee;
+    --muted: #111215;
+    --secondary: #111215;
+    --secondary-foreground: #b5b8c1;
+    --accent: rgba(255, 255, 255, 0.035);
+    --accent-foreground: #e9eaee;
+    --border: #24262c;
+    --input: #33363e;
+    --foreground: #e9eaee;
+    --muted-foreground: #9a9ea8;
+    --faint-foreground: #80848f;
+    --primary: #7b7ff6;
+    --primary-foreground: #0f1013;
+    --ring: #8f93f8;
+    --success: #6fd394;
+    --success-soft: rgba(111, 211, 148, 0.11);
+    --success-line: rgba(111, 211, 148, 0.3);
+    --destructive: #f47c7c;
+    --destructive-foreground: #0f1013;
+    --destructive-soft: rgba(244, 124, 124, 0.12);
+    --destructive-line: rgba(244, 124, 124, 0.32);
+    --warning: #f2c14e;
+    --warning-soft: rgba(242, 193, 78, 0.11);
+    --warning-line: rgba(242, 193, 78, 0.3);
+
+    --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.3);
+    --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.3);
+    --shadow-3: 0 2px 8px rgba(0, 0, 0, 0.5), 0 20px 48px rgba(0, 0, 0, 0.5);
+
+    --brand: #60a5fa;
+  }
+}

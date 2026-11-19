@@ -1,8 +1,0 @@
-{
-  "//": "bin/ scripts import each other as top-level modules after a sys.path insert. Telling the checker about that directory stops every cross-import reading as unresolved. service/app is excluded because its dependencies (fastapi, uvicorn, jinja2) are installed in the container image, never on the host.",
-  "include": ["bin"],
-  "extraPaths": ["bin"],
-  "pythonVersion": "3.12",
-  "typeCheckingMode": "standard",
-  "reportMissingImports": "error"
-}

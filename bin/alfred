@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# One entry point for host-side service commands, so permissions and docs name one command.
+# One entry point for every host-side command, so permissions and docs name one command.
 #
 #   bin/alfred service status|start|stop|restart [web|applier]|rebuild|logs|url   web container + apply-loop
+#   bin/alfred test                        ruff, pyright, pytest and the web typecheck
+#   bin/alfred <anything else>             python -m alfred.cli (alfred/cli.py and alfred/commands.py):
+#                                          owner boot shutdown stop-hook wait apply status queue finish-job usage
+#                                          sweep-now setup, plus the agent's own commands from commands.COMMANDS
+#
+# The Python commands run from the repo root through uv. `--quiet` keeps uv off stdout.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 [ "${1:-}" = service ] && { shift; exec "$ROOT/bin/alfred_service.sh" "$@"; }
-sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'
-[ "${1:-help}" = help ]
+[ "${1:-}" = test ] && { shift; exec "$ROOT/bin/alfred_test.sh" "$@"; }
+cd "$ROOT"
+exec uv run --quiet --project service --group host python -m alfred.cli "$@"

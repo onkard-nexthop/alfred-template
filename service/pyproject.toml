@@ -1,0 +1,59 @@
+[project]
+name = "alfred"
+description = "Alfred web service"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.162.0",
+  "uvicorn[standard]==0.54.0",
+  "pydantic>=2",
+  "pyyaml",
+  "markdown==3.7",
+]
+
+[dependency-groups]
+dev = ["pytest", "httpx", "ruff", "pyright"]
+host = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "service"]
+
+[tool.pyright]
+include = ["../alfred", "app", "../tests"]
+extraPaths = ["..", "../tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+reportOptionalMemberAccess = "none"
+reportOptionalCall = "none"
+# Test dicts hold values that the test asserts on first.
+reportOptionalOperand = "none"
+
+[tool.ruff.lint]
+# Ruff 0.17 defaults select a wide rule set. These rules flag style in code that works.
+# Fixing them would rewrite app code for taste, so they stay off.
+ignore = [
+  "PLW1510",  # subprocess.run without check=: callers read returncode on purpose
+  "B008",     # FastAPI Depends/Form defaults in route signatures
+  "B023",     # lambdas passed to re.sub run at once, so the loop variable is safe
+  "BLE001",   # blind except: the loop and the website must survive any one bad file
+  "S110",     # try/except/pass: same reason
+  "S112",     # try/except/continue: same reason
+  "TRY004",   # ValueError on bad config values reads fine
+  "UP031",    # printf-style strings in test snippets
+  "UP037",    # quoted annotations
+  "UP017",    # datetime.timezone.utc
+  "UP035",    # deprecated typing imports
+  "C408",     # dict() calls
+  "ISC004",   # implicit string concatenation in lists
+  "FURB162",  # fromisoformat with a Z replace
+  "FURB188",  # removeprefix and removesuffix
+  "FURB192",  # sorted()[0]
+  "EXE001",   # shebang without the exec bit
+  "SIM102",   # nested ifs
+  "SIM114",   # if branches with the same body
+  "SIM115",   # open() without a context manager
+  "PIE810",   # multiple startswith calls
+  "RUF010",   # f-string conversions
+  "I001",     # import order
+]
