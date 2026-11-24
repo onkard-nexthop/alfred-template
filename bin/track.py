@@ -14,7 +14,7 @@ It reports five lists:
     closable        every pr:/jira: ref on the task is merged, closed or Done
     partly_done     some refs are finished and some are not
     backlogged      a jira: ref moved to Backlog (archive vs close is the owner's call)
-    untracked_prs   the owner's open PRs (author / assignee / review requested)
+    untracked_prs   the owner's open PRs (author / assignee)
                     that no task mentions, active, done or archived
     untracked_jira  the owner's open, non-Backlog issues that no task mentions
 
@@ -33,10 +33,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import alfred_rules as R  # noqa: E402
-import collectors as C  # noqa: E402
+from alfred import collectors as C
+from alfred import rules as R
 
 REPO_ROOT = C.REPO_ROOT
 

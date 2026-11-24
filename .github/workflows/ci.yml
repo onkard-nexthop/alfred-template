@@ -1,161 +1,49 @@
-name: ci
+name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   no-personal-data:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Denylist gate
+      - name: Scan for personal data
         run: ./scripts/check-no-personal-data.sh
-      - name: Prove the gate still catches things
+      - name: Self-test the scanner
         run: ./scripts/check-no-personal-data.sh --self-test
 
-  tests:
+  test:
+    # The same chain as `bin/alfred test` on a laptop: ruff, pyright, pytest, the web typecheck,
+    # vitest and the API-types staleness check.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # test_boot.py clones this checkout, so it needs real history.
-          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install the service's pinned requirements
-        # test_config_driven.py imports service/app (markdown, fastapi). PyYAML alone
-        # is not enough. The file pins pyyaml too.
-        run: pip install -r service/requirements.txt
-      - name: Git identity for the throwaway repos the tests commit in
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: service/web/package-lock.json
+      - name: Git identity for tests that make commits
         run: |
-          git config --global user.name "alfred-ci"
-          git config --global user.email "alfred-ci@example.com"
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
-      - name: Run every test file that ships
-        run: |
-          set -e
-          export ALFRED_STATE_ROOT="$(mktemp -d)"
-          ran=0
-          for t in bin/test_apply.py bin/test_config_driven.py bin/test_boot.py; do
-            if [ -f "$t" ]; then
-              echo "::group::$t"
-              python "$t"
-              echo "::endgroup::"
-              ran=$((ran + 1))
-            else
-              echo "skip: $t is not in this tree"
-            fi
-          done
-          [ "$ran" -gt 0 ]
+      - name: All checks
+        run: bin/alfred test
 
-  service:
-    runs-on: ubuntu-latest
-    env:
-      PORT: "25374"
-      NAME: alfred-ci
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Build the image
-        run: docker build -t alfred-service:ci service
-
-      - name: Start it against the repo, read-only
-        run: |
-          set -e
-          QUEUE="$(mktemp -d)"
-          chmod 777 "$QUEUE"
-          echo "QUEUE=$QUEUE" >> "$GITHUB_ENV"
-          # The same hardening compose applies: the repo :ro, a read-only root,
-          # and the queue as the only writable mount.
-          docker run -d --name "$NAME" -p "127.0.0.1:$PORT:25373" \
-            --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
-            -v "$PWD:/data:ro" -v "$QUEUE:/queue:rw" \
-            alfred-service:ci
-          for i in $(seq 1 30); do
-            curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null && break
-            sleep 1
-          done
-
-      - name: Routes answer
-        run: |
-          set -e
-          code() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT$1"; }
-          fail=0
-          expect() {
-            got=$(code "$1")
-            echo "$1 -> $got (want $2)"
-            [ "$got" = "$2" ] || fail=1
-          }
-          for path in /healthz / /board /log /review /people /projects; do expect "$path" 200; done
-          for view in list projects timeline reading reviews; do expect "/board?view=$view" 200; done
-          # The old paths are gone. No redirects.
-          for path in /tasks /journal /reports /timeline /reading; do expect "$path" 404; done
-          # A day with nothing recorded is a clean 404 page.
-          expect /log/1999-01-01 404
-          [ "$fail" = 0 ]
-
-      - name: A draft report is listed as a draft, and its day renders
-        run: |
-          set -e
-          mkdir -p journal/reports/drafts
-          printf '# R\n\n**Status:** draft\n' > journal/reports/drafts/2099-12-31.md
-          # /log lists drafts on purpose, marked as drafts. The old bug linked a
-          # draft to a 404, so the day's page must render.
-          curl -s "http://127.0.0.1:$PORT/log" > /tmp/log.html
-          grep -q 'href="/log/2099-12-31"' /tmp/log.html
-          grep -q 'pill draft' /tmp/log.html
-          code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/log/2099-12-31")
-          echo "/log/2099-12-31 -> $code"
-          [ "$code" = "200" ]
-          rm -f journal/reports/drafts/2099-12-31.md
-
-      - name: The repo mount is read-only
-        run: |
-          ! docker exec "$NAME" touch /data/ci-write-probe
-
-      - name: No tracebacks in the log
-        if: always()
-        run: |
-          docker logs "$NAME"
-          ! docker logs "$NAME" 2>&1 | grep -q "Traceback"
-
-  boot:
+  docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install PyYAML
-        run: pip install pyyaml
-      - name: The boot hook runs on a clean checkout and writes no marker
-        run: |
-          set -e
-          export ALFRED_STATE_ROOT="$(mktemp -d)"
-          ALFRED_NO_DOCKER=1 bash bin/alfred_boot.sh
-          cat "$ALFRED_STATE_ROOT/runs/boot.log"
-          grep -q "website: skipped (ALFRED_NO_DOCKER)" "$ALFRED_STATE_ROOT/runs/boot.log"
-          test ! -e .claude/alfred-host-initialized
-          # The apply-loop it starts must leave a clean tree clean.
-          sleep 5
-          git status --porcelain
-          test -z "$(git status --porcelain)"
-
-  day-digest:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install PyYAML
-        run: pip install pyyaml
-      - name: collectors.py --day runs with no sessions and no gh
-        run: |
-          set -e
-          export ALFRED_STATE_ROOT="$(mktemp -d)"
-          python bin/collectors.py --day 2020-01-01
-          python -c "import json; d=json.load(open('journal/activity/2020-01-01.json')); assert d['date']=='2020-01-01'"
-          rm -f journal/activity/2020-01-01.json
+      - name: Build the service image
+        run: docker build -t alfred-service:ci -f service/Dockerfile .

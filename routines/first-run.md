@@ -34,7 +34,7 @@ anything at startup. The `/setup` command re-runs the questions later.
    - **Daily at 08:03**, the default: `sweep_cron: "3 8 * * *"`.
    - **Weekdays only:** `"3 8 * * 1-5"`.
    - **Every N hours:** `"7 */N * * *"`.
-   - **Off:** `enabled: false`. There is no cron job and no waiter. Website clicks still
+   - **Off:** `enabled: false`. There is no scheduled sweep and no waiter. Website clicks still
      apply, because the apply-loop needs no model. Notes and "Tell Alfred" prompts wait
      for a session with the loop on.
 
@@ -57,12 +57,12 @@ anything at startup. The `/setup` command re-runs the questions later.
    project and local settings, and the session drops out of auto mode.
 5. **The website.** `service/.env` is the one place for the website's settings. Run
    `bin/alfred service start`. It writes the file when it is missing (`ALFRED_UID`,
-   `ALFRED_GID`, `ALFRED_TZ` from `owner.timezone`, `ALFRED_STATE_HOST`, `ALFRED_BIND`,
+   `ALFRED_GID`, `ALFRED_TZ` from `owner.timezone`, `ALFRED_STATE_HOST`,
    `ALFRED_PORT`), builds the image, starts the container and the apply-loop, and checks
    `/healthz`. `ALFRED_STATE_HOST` defaults to `${XDG_STATE_HOME:-$HOME/.local/state}/alfred`.
 
    The site has no login of its own, so it listens on this machine only (`127.0.0.1`). Don't
-   ask about the network. The script writes `ALFRED_BIND=127.0.0.1`. Reach it through an auth proxy such as
+   ask about the network. Reach it through an auth proxy such as
    the Retinue portal, over an SSH tunnel. `ALFRED_PORT` in `.env` overrides the default
    `25373`.
 6. **Blank indexes.** Copy each template whose target is missing, and create its directory
@@ -76,8 +76,8 @@ anything at startup. The `/setup` command re-runs the questions later.
    | `threads.md` | `memory/threads.md` |
 7. **Explain the usage model** when you asked the identity question. Say this in about
    three lines:
-   > This repo is yours now. Your tasks, journal and memory live in it and stay on this
-   > machine. Nothing pushes anywhere. For a backup, add a private remote of your own.
+   > The tasks, journal and memory live in this repo and stay on this machine. Nothing
+   > pushes anywhere. For a backup, the owner adds a private remote.
 
    Change no git configuration and add no remote. The owner decides where their data goes.
 8. **Finish.** Make sure `.gitignore` lists `.claude/settings.local.json` and
@@ -86,5 +86,29 @@ anything at startup. The `/setup` command re-runs the questions later.
    template_version: 2
    initialized: YYYY-MM-DD
    ```
-   Commit `config.yaml` and the files you created, by path. Tell the owner to exit and run
+   Commit the files you created, by path. `config.yaml` is untracked and stays out of git. Tell the owner to exit and run
    `claude` once more, so the permissions take effect. Stop.
+
+## Reconfigure (`/setup`)
+
+`/setup [identity|connectors|loop]` re-asks the questions later. If
+`.claude/alfred-host-initialized` is missing, this machine was never set up. Say so in one
+line, follow the steps above, and stop. Otherwise:
+
+1. **Detect.** Run step 1's detection, so the connector question reflects what works today.
+2. **Ask.** Use step 3's question block, minus the first project, with the current
+   `config.yaml` values as the defaults. With an argument, ask only the named questions.
+3. **Write `config.yaml` and nothing else.** Change only the keys whose answer changed, one
+   key at a time, keeping the comments. Never touch `tasks/`, `journal/`, `memory/` or
+   `projects/`. A reset is a separate request that needs a confirmation naming what will be
+   deleted. `config.yaml` is untracked, so there is nothing to commit.
+4. **Apply a loop change** when `loop.enabled` or `loop.sweep_cron` changed.
+   - **Turned on from off:** no session owns the loop yet. Run `routines/boot.md` steps 2
+     and 3. Stop there.
+   - **Any other change:** the applier reads `config.yaml` on its schedule, so the new
+     `loop.sweep_cron` applies on its own. Act only in the session that owns the loop
+     (`bin/alfred owner` says `owner`). **Now off:** stop the waiter's background task. Website
+     clicks still apply.
+   - In any other session, say the change takes effect when the loop session restarts.
+
+Reply with what changed, one line per key.

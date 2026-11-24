@@ -14,7 +14,6 @@ updated_at: '2026-01-14T09:12:40-08:00'  # full timestamp; on files a run touche
 completed: null                 # set when status -> done
 jira: PROJ-123                  # optional issue key; a YAML list for several
 pr: your-org/your-repo#123      # optional repo + PR number
-review_requested: false         # true when this tracks a PR someone asked the owner to review
 tags: [garden, seeds]
 source: owner-request           # provenance: owner-request, pr-sweep, jira-sweep, ...
 ---

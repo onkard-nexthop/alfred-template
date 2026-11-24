@@ -1,0 +1,26 @@
+# The one source for this agent's own facts. Run `tools/agentgen <this dir>` (in the retinue repo) after editing.
+# It rewrites the agent-specific block of bin/<name>_service.sh, the name/port lines of
+# service/compose.yaml, the hooks block of .claude/settings.json. The retinue tools find agents by globbing ~/retinue/*/agent.yaml.
+# lifecycle-check reads it too. Optional keys are listed in the retinue README.
+
+name: alfred
+title: Alfred
+icon: service/web/public/favicon.svg
+tagline: "Plans, tasks, notes and people."
+asks_label: "waiting"
+port: 25373
+state_key: STATE_HOST
+env_prefix: ALFRED
+state_dir: "~/.local/state/alfred"
+cfg_section: ""
+state_root_note: "the root is overridden"
+log_dir: runs
+apply_log: apply-loop.log
+boot_log: boot.log
+waiter_cmd: "bin/alfred wait"
+boot_hook: '"$CLAUDE_PROJECT_DIR"/bin/alfred_boot.sh'
+boot_timeout: 180
+stop_hook: '"$CLAUDE_PROJECT_DIR"/bin/alfred stop-hook'
+stop_timeout: 15
+shutdown_hook: '"$CLAUDE_PROJECT_DIR"/bin/alfred_shutdown.sh'
+shutdown_timeout: 60

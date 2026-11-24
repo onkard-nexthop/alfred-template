@@ -1,15 +1,11 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "$comment": "The deny list protects git history. The allow list is the template's baseline for a fresh clone. This machine's settings.local.json shadows it.",
   "agent": "alfred",
   "permissions": {
     "deny": [
       "Bash(git push:*)",
       "Bash(git remote:*)",
-      "Bash(gh pr create:*)",
-      "Bash(gh pr comment:*)",
-      "Bash(gh issue create:*)",
-      "Bash(acli jira workitem create:*)",
-      "Bash(acli jira workitem edit:*)",
       "Bash(git rebase:*)",
       "Bash(git reset:*)",
       "Bash(git filter-branch:*)",
@@ -24,24 +20,13 @@
       "Bash(git diff:*)",
       "Bash(git show:*)",
       "Bash(git mv:*)",
-      "Bash(git tag:*)",
       "Bash(mkdir -p:*)",
-      "Bash(python3 bin/collectors.py:*)",
-      "Bash(python3 bin/track.py:*)",
-      "Bash(python3 bin/alfred_apply.py:*)",
-      "Bash(python3 bin/alfred_queue.py:*)",
-      "Bash(python3 bin/alfred_wait.py:*)",
       "Bash(bin/alfred:*)",
-      "Bash(docker compose -f service/compose.yaml:*)",
-      "Bash(gh auth status)",
+      "Bash(python3 bin/track.py:*)",
       "Bash(gh search prs:*)",
-      "Bash(gh search issues:*)",
       "Bash(gh pr view:*)",
-      "Bash(gh pr list:*)",
-      "Bash(gh issue view:*)",
       "Bash(gh api /users/:*)",
       "Bash(gh api /repos/:*)",
-      "Bash(acli jira auth status)",
       "Bash(acli jira workitem search:*)",
       "Bash(acli jira workitem view:*)",
       "mcp__claude_ai_Slack__slack_search_public_and_private",
@@ -54,12 +39,17 @@
       "mcp__claude_ai_Gmail__get_thread",
       "mcp__claude_ai_Gmail__get_message",
       "mcp__claude_ai_Google_Calendar__list_events",
-      "mcp__claude_ai_Google_Calendar__search_events",
-      "mcp__claude_ai_Google_Calendar__get_event",
       "mcp__glean_default__search",
       "mcp__glean_default__read_document",
       "mcp__glean_default__employee_search",
-      "mcp__glean_default__chat"
+      "Edit(/tasks/**)",
+      "Edit(/memory/**)",
+      "Edit(/projects/**)",
+      "Edit(/journal/**)",
+      "Read(~/.claude/projects/**)",
+      "Bash(date:*)",
+      "Bash(mv journal/reports/drafts/:*)",
+      "Bash(rm journal/reports/drafts/:*)"
     ]
   },
   "hooks": {
@@ -69,9 +59,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bin/alfred_boot.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/bin/alfred_boot.sh",
             "async": true,
-            "timeout": 120
+            "timeout": 180
           }
         ]
       }
@@ -81,8 +71,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 bin/alfred_stop_hook.py",
-            "timeout": 10
+            "command": "\"$CLAUDE_PROJECT_DIR\"/bin/alfred stop-hook",
+            "timeout": 15
           }
         ]
       }
@@ -92,8 +82,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bin/alfred_shutdown.sh",
-            "timeout": 30
+            "command": "\"$CLAUDE_PROJECT_DIR\"/bin/alfred_shutdown.sh",
+            "timeout": 60
           }
         ]
       }

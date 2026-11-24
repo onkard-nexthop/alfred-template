@@ -1,63 +1,47 @@
-# The website. It is the only thing Alfred still runs in Docker. The repo is
-# mounted read-only, and the browser's edits go to the queue as intents. The
-# host apply-loop turns them into commits.
-#
-#   bin/alfred service start    (wraps the commands below; writes service/.env if missing)
-#   docker compose -f service/compose.yaml up -d --build
-#   docker compose -f service/compose.yaml logs -f alfred
-#   docker compose -f service/compose.yaml down
-#
-# Per-host values live in service/.env. `bin/alfred service start` writes it when it is missing:
-#   ALFRED_UID / ALFRED_GID    host uid and gid, so the state dir is writable
-#   ALFRED_TZ               timezone
-#   ALFRED_STATE_HOST  absolute path of the state dir (default ${XDG_STATE_HOME:-~/.local/state}/alfred)
-#   ALFRED_BIND / ALFRED_PORT  127.0.0.1 / 25373
-#
-# Keep ALFRED_BIND at 127.0.0.1. The site has no login of its own, so any other value exposes
-# everything. Access control lives in an auth proxy such as the Retinue portal.
+# Agent-neutral. The same file serves every agent; do not edit it per agent.
+# Values: service/agent.env (NAME, PORT; committed) and service/.env (UID_, GID_, TZ,
+# STATE_HOST; host-only, written by the service script). Agent additions go in
+# service/compose.agent.yaml, which the service script adds when it exists.
 
 name: alfred   # a project name of its own. Without it the directory name `service` is the project, and agents collide.
 
 services:
   alfred:
-    build: .
+    build:
+      context: ..
+      dockerfile: service/Dockerfile
+      args:
+        PORT: "${PORT}"
     image: alfred-service:local
     container_name: alfred-service
     restart: unless-stopped
 
-    # Hardening. The app needs to read files and answer HTTP. Nothing else.
     read_only: true
-    # The host's uid, so the state volume is writable. service/.env sets it.
-    user: "${ALFRED_UID:-1000}:${ALFRED_GID:-1000}"
+    user: "${UID_}:${GID_}"
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     mem_limit: 512m
     pids_limit: 128
+    stop_grace_period: 10s
     tmpfs:
       - /tmp:size=64m
 
     environment:
-      # service/.env sets it (owner.timezone from config.yaml, else the host zone).
-      TZ: "${ALFRED_TZ:-UTC}"
+      TZ: "${TZ}"
       ALFRED_DATA_ROOT: /data
-      ALFRED_STATE_ROOT: /queue
+      ALFRED_STATE_ROOT: /state
 
     ports:
-      - "${ALFRED_BIND:-127.0.0.1}:${ALFRED_PORT:-25373}:25373"
+      - "127.0.0.1:${PORT}:${PORT}"
 
     volumes:
-      # The repo root, one level up from service/.
       - ..:/data:ro
-      # The queue is the ONLY thing this service may write, and it is not in the
-      # repo. That is what lets the browser edit tasks while the :ro guarantee
-      # above stays exactly as strong as it was.
-      - "${ALFRED_STATE_HOST:-${XDG_STATE_HOME:-${HOME}/.local/state}/alfred}:/queue:rw"
+      - "${STATE_HOST}:/state:rw"
 
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:25373/healthz', timeout=3).status == 200 else 1)"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"

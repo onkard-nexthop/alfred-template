@@ -20,13 +20,12 @@ PRs, and open PRs that no task tracks. The sweep acts on both outputs.
 
 ## My PRs
 
-GitHub's search has no OR between qualifiers. So "my PRs" takes three separate calls,
+GitHub's search has no OR between qualifiers. So "my PRs" takes two separate calls,
 merged and deduped by repo and number.
 
 ```bash
-gh search prs --author=@me           --state=open --json repository,number,title,url
-gh search prs --assignee=@me         --state=open --json repository,number,title,url
-gh search prs --review-requested=@me --state=open --json repository,number,title,url
+gh search prs --author=@me   --state=open --json repository,number,title,url
+gh search prs --assignee=@me --state=open --json repository,number,title,url
 ```
 
 ## One PR in detail
@@ -35,9 +34,7 @@ gh search prs --review-requested=@me --state=open --json repository,number,title
 gh pr view your-org/your-repo#123 --json title,body,state,reviews,comments
 ```
 
-`reviews` answers "is this still blocked on me". Look for an `APPROVED` entry from
-`connectors.github.login`. When it is there, the tracking task is done. See
-`rules/tracking.md`.
+`reviews` shows who approved the PR. See `rules/tracking.md`.
 
 ## Activity feed
 

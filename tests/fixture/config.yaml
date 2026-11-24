@@ -1,0 +1,42 @@
+# Sample Alfred configuration, used by tests/test_apply.py.
+# Every name, org and URL here is a placeholder. Nothing in this fixture is real data.
+
+owner:
+  name: Example Owner
+  timezone: UTC
+
+connectors:
+  github:
+    enabled: true
+    login: example-user
+    org: example-org
+    repos:
+      - app
+      - app-config
+  jira:
+    enabled: true
+    base_url: https://your-org.atlassian.net
+    project_keys: [PROJ]
+  slack:
+    enabled: false
+  calendar:
+    enabled: false
+  email:
+    enabled: false
+
+backup:
+  mirror_path: "~/alfred-backups/alfred-data.git"
+
+loop:
+  enabled: true
+  sweep_cron: "3 8 * * *"
+
+projects:
+  general: General
+  work: Work
+
+recurring:
+  - title: Weekly planning
+    project: general
+    cadence: weekly
+    weekday: 0
